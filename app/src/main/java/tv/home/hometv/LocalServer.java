@@ -338,7 +338,6 @@ public class LocalServer {
                 }
                 JSONObject clean = new JSONObject()
                         .put("favorites", limit(in.optJSONArray("favorites"), 2000))
-                        .put("recent", limit(in.optJSONArray("recent"), 50))
                         .put("vod_favorites", vf);
                 FileOutputStream fo = new FileOutputStream(prefsFile);
                 fo.write(clean.toString().getBytes("UTF-8"));
@@ -350,10 +349,15 @@ public class LocalServer {
             if (prefsFile.exists()) {
                 try { p = new JSONObject(new String(readBytes(new FileInputStream(prefsFile)), "UTF-8")); }
                 catch (JSONException ignored) { }
+                if (p.has("recent")) {  // older versions kept a watch history: wipe it
+                    p.remove("recent");
+                    FileOutputStream fo = new FileOutputStream(prefsFile);
+                    fo.write(p.toString().getBytes("UTF-8"));
+                    fo.close();
+                }
             }
             json(out, 200, new JSONObject()
                     .put("favorites", p.optJSONArray("favorites") != null ? p.optJSONArray("favorites") : new JSONArray())
-                    .put("recent", p.optJSONArray("recent") != null ? p.optJSONArray("recent") : new JSONArray())
                     .put("vod_favorites", p.optJSONArray("vod_favorites") == null ? new JSONArray()
                             : (locked() ? withoutAdult(p.optJSONArray("vod_favorites")) : p.optJSONArray("vod_favorites"))));
         }

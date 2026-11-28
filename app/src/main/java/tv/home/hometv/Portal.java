@@ -150,12 +150,20 @@ public class Portal {
             if (auth && token != null) c.setRequestProperty("Authorization", "Bearer " + token);
             StringBuilder req = new StringBuilder("-> ");
             for (String k : LOG_KEYS) if (params.containsKey(k)) req.append(k).append('=').append(params.get(k)).append("  ");
-            addLog(req.toString().trim());
-            int code = c.getResponseCode();
-            if (code >= 400) { addLog("<- HTTP " + code); throw new PortalException("HTTP " + code + " from " + url); }
-            String raw = readAll(c.getInputStream());
             String action = params.get("action");
-            if (!"get_all_channels".equals(action) && !"get_genres".equals(action) && !"get_categories".equals(action)) {
+            // No watch history: what you play or search is only logged when the portal returns an error.
+            boolean quiet = "create_link".equals(action) || params.containsKey("search") || params.containsKey("movie_id") || params.containsKey("season_id") || "get_short_epg".equals(action);
+            if (!quiet) addLog(req.toString().trim());
+            int code = c.getResponseCode();
+            if (code >= 400) { if (quiet) addLog(req.toString().trim()); addLog("<- HTTP " + code); throw new PortalException("HTTP " + code + " from " + url); }
+            String raw = readAll(c.getInputStream());
+            if (quiet) {
+                String low = raw.toLowerCase(Locale.US);
+                if (low.matches("(?s).*\"error\"\\s*:\\s*\"[^\"].*") || low.contains("nothing_to_play") || low.contains("block_msg\":\"") && !low.contains("block_msg\":\"\"") || !raw.trim().startsWith("{")) {
+                    addLog(req.toString().trim());
+                    addLog("<- " + (raw.length() > 600 ? raw.substring(0, 600) + "..." : raw));
+                }
+            } else if (!"get_all_channels".equals(action) && !"get_genres".equals(action) && !"get_categories".equals(action)) {
                 addLog("<- " + (raw.length() > 600 ? raw.substring(0, 600) + "..." : raw));
             } else {
                 addLog("<- (" + raw.length() + " bytes)");

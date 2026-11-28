@@ -355,7 +355,7 @@ function chipsHTML(p, extra){
 
 const S = {
   view:'home', live:null, byId:new Map(), cat:'all', query:'', list:[], shown:0,
-  prefs:{favorites:[], recent:[], vod_favorites:[]},
+  prefs:{favorites:[], vod_favorites:[]},
   vod:{cats:null, cat:'*', page:1, pages:1, total:0, items:[]},
   cur:null, needTap:false, sub:null, vodById:new Map(), epg:new Map(), heroItem:null
 };
@@ -383,7 +383,7 @@ function afterListChange(){
   if(S.view==='live' && S.live && !S.query) liveCats();
   if(S.view==='vod' && !S.query) vodCats();
 }
-function addRecent(id){ S.prefs.recent=[id,...S.prefs.recent.filter(x=>x!==id)].slice(0,40); savePrefs(); }
+function addRecent(id){ /* no watch history kept */ }
 
 /* ---------- ambient background ---------- */
 let bgT=null;
@@ -541,17 +541,16 @@ async function renderHome(){
   if(!S.homePlan) buildHomePlan();
   const P=S.homePlan;
   const fav=S.prefs.favorites.map(id=>S.byId.get(id)).filter(Boolean);
-  const recent=S.prefs.recent.map(id=>S.byId.get(id)).filter(Boolean).filter(c=>!isFav(c.id)).slice(0,20);
   let h=P.top.map(planRow).join('');
   if(P.sports){ const sp=S.live.channels.filter(c=>P.sports.ids.includes(c.genre)); h+=rowHTML('Sports', sp.slice(0,30), 'chan', `${sp.length} channels`); }
-  h+=rowHTML('My channels', fav, 'chan') + rowHTML('Recently watched', recent, 'chan') + rowHTML('My movies & shows', S.prefs.vod_favorites, 'vod');
+  h+=rowHTML('My channels', fav, 'chan') + rowHTML('My movies & shows', S.prefs.vod_favorites, 'vod');
   h+=P.rest.map(planRow).join('');
   if(!h) h='<div class="empty" style="padding:2rem 2.6rem">No channels yet.</div>';
   const keep=document.activeElement && document.activeElement.closest && document.activeElement.closest('#rows .card');
   const keepSel=keep?(keep.dataset.id?`#rows .card[data-id="${CSS.escape(keep.dataset.id)}"]`:`#rows .card[data-vk="${CSS.escape(keep.dataset.vk)}"]`):null;
   const st=$('#rows').scrollTop;
   $('#rows').innerHTML=h;
-  [...fav, ...recent].slice(0,24).forEach(c=>wantEPG(c.id));
+  fav.slice(0,24).forEach(c=>wantEPG(c.id));
   if(keepSel && S.view==='home' && $('#player').hidden){ const el=document.querySelector(keepSel); if(el){ el.focus({preventScroll:true}); $('#rows').scrollTop=st; const strip=el.closest('.strip'); if(strip) strip.scrollLeft=Math.max(0, el.offsetLeft-strip.offsetLeft-40); } }
   if(!S.heroItem){ const first=$('#rows .card'); if(first) setHero(first); }
 }
@@ -672,7 +671,7 @@ async function loadLive(refresh){
   }
 }
 function catTitle(){
-  if(S.cat==='fav') return 'My channels'; if(S.cat==='recent') return 'Recently watched'; if(S.cat==='all') return 'All channels';
+  if(S.cat==='fav') return 'My channels'; if(S.cat==='all') return 'All channels';
   const g=S.live.genres.find(g=>'g:'+g.id===S.cat); return g?g.title:'Channels';
 }
 function liveCats(){
@@ -680,7 +679,6 @@ function liveCats(){
   L.channels.forEach(c=>counts[c.genre]=(counts[c.genre]||0)+1);
   const items=[
     ['fav','★ My channels',S.prefs.favorites.filter(id=>S.byId.has(id)).length],
-    ['recent','Recently watched',S.prefs.recent.filter(id=>S.byId.has(id)).length],
     ['all','All channels',L.channels.length], null,
     ...L.genres.filter(g=>counts[g.id]).map(g=>['g:'+g.id,g.title,counts[g.id]])
   ];
@@ -703,7 +701,6 @@ function searchChannels(q){
 }
 function liveList(){
   if(S.cat==='fav') return S.prefs.favorites.map(id=>S.byId.get(id)).filter(Boolean);
-  if(S.cat==='recent') return S.prefs.recent.map(id=>S.byId.get(id)).filter(Boolean);
   if(S.cat==='all') return S.live.channels;
   const g=S.cat.slice(2); return S.live.channels.filter(c=>c.genre===g);
 }
@@ -1222,7 +1219,7 @@ $('#setBtn').onclick=()=>{ location.href='/setup'; };
 (async()=>{
   try{ const c=await api('/api/config'); $('#setBtn').hidden=false; if(!c.configured){ location.replace('/setup'); return; } }catch(e){}
   await refreshParental();
-  try{ const p=await api('/api/prefs'); for(const k of ['favorites','recent','vod_favorites']) if(Array.isArray(p[k])) S.prefs[k]=p[k]; }catch(e){}
+  try{ const p=await api('/api/prefs'); for(const k of ['favorites','vod_favorites']) if(Array.isArray(p[k])) S.prefs[k]=p[k]; }catch(e){}
   await loadLive();
   focusFirst('#rows .card');
   loadHomeVod();
