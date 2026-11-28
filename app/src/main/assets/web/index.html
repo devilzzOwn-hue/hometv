@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Home TV</title>
 <style>
 :root{--bg:#07090d;--panel:rgba(18,22,30,.72);--card:#161c26;--line:rgba(255,255,255,.08);--text:#f2f4f7;--muted:#9aa4b2;--accent:#f5a524;--focus:#ffffff;--live:#ff3b30;--ty:0deg}
@@ -151,6 +151,21 @@ aside::-webkit-scrollbar{display:none}
 #layoutBtn{padding:.4rem .9rem;font-size:.82rem;white-space:nowrap}
 .headright{display:flex;align-items:center;gap:1rem}
 
+/* ---------- player touch controls ---------- */
+#topbar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:.8rem;padding:1rem 1.2rem 2.5rem;background:linear-gradient(rgba(0,0,0,.75),transparent);transition:opacity .3s;z-index:2}
+#topbar.hide{opacity:0;pointer-events:none}
+#xBtn{width:2.8rem;height:2.8rem;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:1.3rem;cursor:pointer;flex:none}
+#xBtn:focus{box-shadow:0 0 0 3px var(--accent)}
+#topTitle{font-weight:700;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.vbar .prog{cursor:pointer;position:relative;touch-action:none}
+.vbar .prog:after{content:"";position:absolute;left:0;right:0;top:-12px;bottom:-12px}
+#seekFx{position:absolute;top:50%;transform:translateY(-50%);font-size:1.4rem;font-weight:800;background:rgba(0,0,0,.55);padding:.7rem 1.1rem;border-radius:2rem;opacity:0;transition:opacity .25s;pointer-events:none}
+#seekFx.on{opacity:1}
+html,body{max-width:100%;overflow-x:hidden}
+@media (hover:none){ header{flex-wrap:wrap;gap:.6rem;padding-left:max(.9rem,env(safe-area-inset-left));padding-right:max(.9rem,env(safe-area-inset-right))} #osd{padding:2.5rem max(1.2rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(1.2rem,env(safe-area-inset-left))} #topbar{padding-left:max(1.2rem,env(safe-area-inset-left))} .vbar{max-width:none} .osd-btns{flex-wrap:wrap} }
+@media (hover:none) and (max-height:500px){ #osd .osd-top{display:none} #osd-epg{font-size:.85rem} }
+@media (hover:none){ #osd .hint{display:none} #topbar{padding-top:max(1rem,env(safe-area-inset-top))} .osd-btns .btn{padding:.75rem 1.1rem;font-size:1rem} }
+
 /* ---------- theme picker ---------- */
 #themeBtn{background:none;border:0;color:var(--muted);padding:.45rem .8rem;border-radius:2rem;cursor:pointer}
 #themeBtn:focus{box-shadow:0 0 0 3px var(--accent);color:var(--text)}
@@ -265,6 +280,8 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
 <div id="player" hidden>
   <video id="video" playsinline webkit-playsinline disableremoteplayback crossorigin="anonymous"></video>
   <div id="spinner"></div>
+  <div id="seekFx"></div>
+  <div id="topbar"><button class="btn pbtn" id="xBtn" aria-label="Close">✕</button><div id="topTitle"></div></div>
   <div id="osd">
     <div class="osd-top"><span id="osd-num"></span><span id="osd-name"></span></div>
     <div id="osd-tags"></div>
@@ -272,6 +289,9 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
     <div class="vbar vod-only"><span id="vstate">▶</span><span id="vtime">0:00</span><div class="prog"><i id="vprog" style="width:0%"></i></div><span id="vdur">0:00</span></div>
     <div id="osd-msg"></div>
     <div class="osd-btns">
+      <button class="btn pbtn vod-only" id="rwBtn">⏪ 10s</button>
+      <button class="btn pbtn vod-only" id="ppBtn">⏸ Pause</button>
+      <button class="btn pbtn vod-only" id="fwBtn">10s ⏩</button>
       <button class="btn pbtn" id="closeBtn">✕ Close</button>
       <button class="btn pbtn live-only" id="prevBtn">▲ Previous</button>
       <button class="btn pbtn live-only" id="nextBtn">▼ Next</button>
@@ -949,6 +969,7 @@ function updVod(){
   $('#vtime').textContent=fmtDur(t); $('#vdur').textContent=isFinite(d)?fmtDur(d):'--:--';
   $('#vprog').style.width=(isFinite(d)&&d>0?Math.min(100,t/d*100):0)+'%';
   $('#vstate').textContent=video.paused?'⏸':'▶';
+  $('#ppBtn').textContent=video.paused?'▶ Play':'⏸ Pause';
 }
 setInterval(updVod,500);
 function seek(sec){ if(isFinite(video.duration)){ video.currentTime=Math.max(0,Math.min(video.duration-1,video.currentTime+sec)); updVod(); } }
@@ -957,7 +978,6 @@ video.addEventListener('play',()=>{ updVod(); showOSD(); });
 video.addEventListener('playing',()=>{ $('#player').classList.remove('loading'); $('#osd-msg').textContent=''; });
 video.addEventListener('waiting',()=>$('#player').classList.add('loading'));
 video.addEventListener('error',()=>{ if(!mp && !hls && video.getAttribute('src')) failMsg(); });
-video.addEventListener('click',()=>{ if(S.needTap){ S.needTap=false; video.play(); } showOSD(); });
 
 function playLive(c, list){
   if(!c) return;
@@ -972,6 +992,7 @@ function zap(d){
 }
 function renderOSD(){
   const c=S.cur; if(!c) return;
+  $('#topTitle').textContent=c.kind==='live'?c.ch.name:c.title;
   if(c.kind==='live'){
     $('#osd-num').textContent=c.ch.number||''; $('#osd-name').textContent=c.ch.name; $('#osd-tags').innerHTML='';
     $('#favBtn').textContent=isFav(c.ch.id)?'★ In My List':'☆ My List';
@@ -995,11 +1016,42 @@ async function loadEPG(c){
     $('#osd-epg').innerHTML=h||'<span class="muted">No guide info for this channel</span>';
   }catch(e){ if(S.cur && S.cur.ch && S.cur.ch.id===c.id) $('#osd-epg').innerHTML='<span class="muted">No guide info for this channel</span>'; }
 }
+function hideOSD(){ $('#osd').classList.add('hide'); $('#topbar').classList.add('hide'); }
 function showOSD(stay){
-  $('#osd').classList.remove('hide'); clearTimeout(osdT);
-  if(!stay) osdT=setTimeout(()=>{ if(!$('#osd-msg').textContent && !(S.cur && S.cur.kind==='vod' && video.paused)) $('#osd').classList.add('hide'); },4000);
+  $('#osd').classList.remove('hide'); $('#topbar').classList.remove('hide'); clearTimeout(osdT);
+  if(!stay) osdT=setTimeout(()=>{ if(!$('#osd-msg').textContent && !(S.cur && S.cur.kind==='vod' && video.paused)) hideOSD(); },4000);
 }
 $('#closeBtn').onclick=closePlayer;
+$('#xBtn').onclick=closePlayer;
+function seekFx(txt){ const f=$('#seekFx'); f.textContent=txt; f.style.left=txt.startsWith('⏪')?'12%':''; f.style.right=txt.startsWith('⏪')?'':'12%'; f.classList.add('on'); clearTimeout(seekFx.t); seekFx.t=setTimeout(()=>f.classList.remove('on'),600); }
+$('#rwBtn').onclick=()=>{ seek(-10); seekFx('⏪ 10s'); showOSD(); };
+$('#fwBtn').onclick=()=>{ seek(10); seekFx('10s ⏩'); showOSD(); };
+$('#ppBtn').onclick=()=>{ if(S.needTap){ S.needTap=false; } video.paused?video.play():video.pause(); updVod(); showOSD(); };
+/* tap / drag the progress bar to jump */
+(function(){
+  const bar=document.querySelector('.vbar .prog');
+  const at=e=>{ const r=bar.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX); return Math.max(0,Math.min(1,(x-r.left)/r.width)); };
+  let drag=false;
+  const go=e=>{ if(!isFinite(video.duration)) return; video.currentTime=at(e)*video.duration; updVod(); showOSD(); };
+  bar.addEventListener('pointerdown',e=>{ drag=true; go(e); try{ bar.setPointerCapture(e.pointerId); }catch(er){} e.stopPropagation(); });
+  bar.addEventListener('pointermove',e=>{ if(drag) go(e); });
+  bar.addEventListener('pointerup',()=>{ drag=false; });
+  bar.addEventListener('click',e=>e.stopPropagation());
+})();
+/* tap the picture: show/hide controls; double-tap left/right half: skip 10 s */
+let lastTap=0, tapT=null;
+$('#player').addEventListener('click',e=>{
+  if(e.target.closest('.btn,.prog,#osd .osd-btns')) return;
+  if(S.needTap){ S.needTap=false; video.play(); showOSD(); return; }
+  const now=Date.now(), r=$('#player').getBoundingClientRect(), x=(e.clientX-r.left)/r.width;
+  if(now-lastTap<320 && S.cur && S.cur.kind==='vod' && (x<.4||x>.6)){
+    clearTimeout(tapT); lastTap=0;
+    if(x<.4){ seek(-10); seekFx('⏪ 10s'); } else { seek(10); seekFx('10s ⏩'); }
+    return;
+  }
+  lastTap=now; clearTimeout(tapT);
+  tapT=setTimeout(()=>{ if($('#osd').classList.contains('hide')) showOSD(); else hideOSD(); },260);
+});
 $('#prevBtn').onclick=()=>zap(-1);
 $('#nextBtn').onclick=()=>zap(1);
 $('#favBtn').onclick=()=>{ if(!S.cur) return; if(S.cur.kind==='live') toggleFav(S.cur.ch.id); else toggleVodFav(S.cur.v); renderOSD(); if(S.cur.kind==='live') loadEPG(S.cur.ch); };
@@ -1084,7 +1136,7 @@ document.addEventListener('keydown',e=>{
       if((k==='ArrowLeft'||k==='ArrowRight') && onBtn){ e.preventDefault(); move(DIRS[k], $('#osd')); return; }
       if(k==='ArrowLeft'||k==='ArrowRight'){ e.preventDefault(); seek(k==='ArrowLeft'?-10:10); return; }
       if(k==='MediaRewind'||k==='MediaFastForward'||e.keyCode===412||e.keyCode===417){ e.preventDefault(); seek((k==='MediaRewind'||e.keyCode===412)?-30:30); return; }
-      if(k==='ArrowDown'){ e.preventDefault(); $('#closeBtn').focus(); return; }
+      if(k==='ArrowDown'){ e.preventDefault(); $('#ppBtn').focus(); return; }
       if(k==='ArrowUp'){ e.preventDefault(); document.activeElement.blur(); return; }
     }
     if((k==='Enter'||k===' ') && !onBtn){
