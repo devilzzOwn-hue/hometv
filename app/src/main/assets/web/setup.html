@@ -26,6 +26,8 @@ input:focus,select:focus{outline:none;border-color:var(--focus)}
 button{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);padding:.75rem 1.4rem;border-radius:.7rem;cursor:pointer}
 button.primary{background:var(--accent);color:#1a1205;border-color:var(--accent);font-weight:700}
 button:focus{outline:3px solid var(--focus);outline-offset:2px}
+h2{font-size:1.05rem;margin:2rem 0 .2rem;padding-top:1.2rem;border-top:1px solid var(--line)}h2 small{font-weight:400;color:var(--muted)}
+p.note{color:var(--muted);margin:.3rem 0 0;line-height:1.5;font-size:.9rem}
 #status{margin-top:1.2rem;line-height:1.5;white-space:pre-wrap}
 #status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
 @media (max-width:600px){.row{grid-template-columns:1fr}}
@@ -66,6 +68,17 @@ button:focus{outline:3px solid var(--focus);outline-offset:2px}
     <input name="parental_pin" class="nav" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="••••">
     <label class="check"><input type="checkbox" name="single_stream" class="nav" checked> Only one stream at a time (protects a 1-screen plan)</label>
     <label class="check"><input type="checkbox" name="allow_lan" class="nav" checked> Allow phones and laptops on this Wi-Fi to watch <small id="watchUrl"></small></label>
+    <label class="check"><input type="checkbox" name="history" class="nav" checked> Keep watch history (“Continue watching” on Home, resume where you stopped)</label>
+
+    <h2>Subtitles from OpenSubtitles.com <small>(optional)</small></h2>
+    <p class="note">With a free account at opensubtitles.com, the <b>CC</b> button can find English subtitles for movies and shows (20 a day). These details are stored only on this Fire Stick.</p>
+    <div class="row">
+      <div><label>Username</label><input name="os_user" class="nav" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div><label>Password <small id="osPassNote"></small></label><input name="os_pass" class="nav" type="password" autocomplete="new-password"></div>
+    </div>
+    <label>API key <small id="osKeyNote">(opensubtitles.com → Profile → API consumers)</small></label>
+    <input name="os_key" class="nav" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label class="check"><input type="checkbox" name="os_forget" class="nav"> Remove my OpenSubtitles details from this device</label>
     <div class="btns">
       <button type="submit" class="primary nav" id="save">Save &amp; connect</button>
       <button type="button" class="nav" id="cont">Continue</button>
@@ -81,8 +94,11 @@ function status(msg,cls){ const s=$('#status'); s.textContent=msg; s.className=c
 async function load(){
   try{
     const r=await fetch('/api/config'); const c=await r.json();
-    for(const el of f.elements){ if(!el.name || el.name==='parental_pin') continue; if(el.type==='checkbox') el.checked=!!c[el.name]; else if(c[el.name]) el.value=c[el.name]; }
+    for(const el of f.elements){ if(!el.name || ['parental_pin','os_pass','os_key','os_forget'].includes(el.name)) continue; if(el.type==='checkbox') el.checked=!!c[el.name]; else if(c[el.name]) el.value=c[el.name]; }
     if(c.watch_url) $('#watchUrl').textContent='(open '+c.watch_url+' in the browser)';
+    $('#osPassNote').textContent=c.os_pass_set?'(saved; leave blank to keep)':'';
+    $('#osKeyNote').textContent=c.os_key_set?'(saved; leave blank to keep it)':'(opensubtitles.com → Profile → API consumers)';
+    f.elements.os_pass.value=''; f.elements.os_key.value=''; f.elements.os_forget.checked=false;
     if(c.pin_set) $('#pinNote').textContent='(a PIN is set; type a new one to change it, or leave blank to keep it)';
     if(isTV && c.setup_url){ $('#setupUrl').textContent=c.setup_url; $('#phoneHint').hidden=false; }
     $('#cont').hidden=!isTV || !c.configured;
@@ -91,13 +107,14 @@ async function load(){
 }
 f.addEventListener('submit',async e=>{
   e.preventDefault();
-  const data={}; for(const el of f.elements){ if(!el.name) continue; data[el.name]= el.type==='checkbox'?el.checked:el.value.trim(); }
+  const data={}; for(const el of f.elements){ if(!el.name) continue; data[el.name]= el.type==='checkbox'?el.checked:(el.name==='os_pass'?el.value:el.value.trim()); }
   if(!data.portal_url||!data.mac){ status('Portal URL and MAC address are required.','bad'); return; }
   if(data.parental_pin && !/^\d{4,8}$/.test(data.parental_pin)){ status('The parental PIN must be 4 to 8 digits.','bad'); return; }
   status('Connecting to the portal…');
   try{
     const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     const d=await r.json();
+    load();
     if(d.ok){ status(`Connected. ${d.channels} channels found.`+(isTV?'':' You can go back to the TV now and press Continue.'),'ok'); $('#cont').hidden=!isTV; if(isTV) $('#cont').focus(); }
     else status('Saved, but could not connect:\n'+(d.error||'unknown error'),'bad');
   }catch(e){ status('Saving failed: '+e.message,'bad'); }

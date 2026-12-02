@@ -42,6 +42,14 @@ public class Config {
 
     public String pin() { return sp.getString("parental_pin", ""); }
 
+    /** "Continue watching" on Home. Can be switched off in Settings. */
+    public boolean historyOn() { return sp.getBoolean("history", true); }
+
+    /** OpenSubtitles.com login + API key: typed in on the Settings page, kept only on this device. */
+    public String osUser() { return sp.getString("os_user", ""); }
+    public String osPass() { return sp.getString("os_pass", ""); }
+    public String osKey()  { return sp.getString("os_key", ""); }
+
     public JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
         for (String k : KEYS) o.put(k, sp.getString(k, ""));
@@ -51,6 +59,10 @@ public class Config {
         o.put("allow_lan", allowLan());
         o.put("configured", isConfigured());
         o.put("pin_set", !pin().isEmpty());
+        o.put("history", historyOn());
+        o.put("os_user", osUser());                    // never the password or API key, only whether they are set
+        o.put("os_pass_set", !osPass().isEmpty());
+        o.put("os_key_set", !osKey().isEmpty());
         return o;
     }
 
@@ -61,6 +73,13 @@ public class Config {
         }
         if (o.has("single_stream")) e.putBoolean("single_stream", o.optBoolean("single_stream", true));
         if (o.has("allow_lan")) e.putBoolean("allow_lan", o.optBoolean("allow_lan", true));
+        if (o.has("history")) e.putBoolean("history", o.optBoolean("history", true));
+        if (o.has("os_user")) e.putString("os_user", o.optString("os_user", "").trim());
+        String osPass = o.optString("os_pass", "");
+        if (!osPass.isEmpty()) e.putString("os_pass", osPass);          // blank = keep the current one
+        String osKey = o.optString("os_key", "").trim();
+        if (!osKey.isEmpty()) e.putString("os_key", osKey);
+        if (o.optBoolean("os_forget", false)) { e.remove("os_user"); e.remove("os_pass"); e.remove("os_key"); }
         String pin = o.optString("parental_pin", "").trim();
         if (pin.matches("\\d{4,8}")) e.putString("parental_pin", pin);   // blank = keep the current PIN
         e.commit();

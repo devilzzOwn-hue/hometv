@@ -48,6 +48,9 @@ public class LocalServer {
     private final Config cfg;
     private final Portal portal;
     private final File prefsFile;
+    private final History history;
+    private final OpenSubs subs;
+    private final Updater updater;
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private final AtomicInteger streamGen = new AtomicInteger();
     private final Object prefsLock = new Object();
@@ -71,6 +74,9 @@ public class LocalServer {
         this.cfg = new Config(this.ctx);
         this.portal = new Portal(cfg);
         this.prefsFile = new File(this.ctx.getFilesDir(), "prefs.json");
+        this.history = new History(this.ctx.getFilesDir());
+        this.subs = new OpenSubs(cfg, this.ctx.getCacheDir());
+        this.updater = new Updater(this.ctx);
     }
 
     /** Starts listening; returns once the socket is bound (or after 3 s). */
@@ -282,6 +288,39 @@ public class LocalServer {
                 return;
             }
             if (p.equals("/api/prefs")) { prefs(r, out); return; }
+            if (p.equals("/api/history")) { history(r, out); return; }
+            if (p.equals("/api/subs/search")) {
+                int season = 0, episode = 0;
+                try { season = Integer.parseInt(str(r.q.get("season"))); } catch (NumberFormatException ignored) { }
+                try { episode = Integer.parseInt(str(r.q.get("episode"))); } catch (NumberFormatException ignored) { }
+                try {
+                    json(out, 200, new JSONObject().put("items", subs.search(str(r.q.get("title")), str(r.q.get("year")), season, episode, str(r.q.get("lang")))));
+                } catch (OpenSubs.SubsException e) { error(out, 400, e.getMessage()); }
+                catch (IOException e) { error(out, 502, "Couldn't reach OpenSubtitles: " + e.getMessage()); }
+                return;
+            }
+            if (p.equals("/api/subs/file")) {
+                long id;
+                try { id = Long.parseLong(str(r.q.get("id"))); } catch (NumberFormatException e) { error(out, 400, "Bad id"); return; }
+                try { send(out, 200, "text/vtt; charset=utf-8", subs.vtt(id)); }
+                catch (OpenSubs.SubsException e) { error(out, 400, e.getMessage()); }
+                catch (IOException e) { error(out, 502, "Couldn't reach OpenSubtitles: " + e.getMessage()); }
+                return;
+            }
+            if (p.equals("/api/update")) {
+                if ("POST".equals(r.method)) {
+                    if (!r.local) { error(out, 403, "Updates can only be started on the TV."); return; }
+                    updater.start();
+                    json(out, 200, updater.status());
+                } else if ("1".equals(r.q.get("status"))) {
+                    json(out, 200, updater.status());
+                } else {
+                    JSONObject c = updater.check("1".equals(r.q.get("force")));
+                    c.put("can_install", r.local);
+                    json(out, 200, c);
+                }
+                return;
+            }
             if (p.equals("/sub")) { subtitle(str(r.q.get("u")), out); return; }
             if (p.equals("/proxy")) { proxy(str(r.q.get("u")), r.headers.get("range"), out); return; }
             error(out, 404, "Not found");
@@ -300,7 +339,10 @@ public class LocalServer {
             try { in = new JSONObject(new String(r.body, "UTF-8")); }
             catch (JSONException e) { error(out, 400, "Bad request"); return; }
             cfg.save(in);
-            portal.reset();
+            subs.reset();
+            if (in.has("history") && !in.optBoolean("history", true)) history.clear();   // history off = nothing kept
+            if (in.has("portal_url") || in.has("mac")) portal.reset();
+            else { json(out, 200, new JSONObject().put("ok", true)); return; }
             JSONObject res = new JSONObject();
             try {
                 JSONObject live = portal.liveListing(true);
@@ -361,6 +403,25 @@ public class LocalServer {
                     .put("vod_favorites", p.optJSONArray("vod_favorites") == null ? new JSONArray()
                             : (locked() ? withoutAdult(p.optJSONArray("vod_favorites")) : p.optJSONArray("vod_favorites"))));
         }
+    }
+
+    private void history(Req r, OutputStream out) throws IOException, JSONException {
+        if ("POST".equals(r.method)) {
+            JSONObject in;
+            try { in = new JSONObject(new String(r.body, "UTF-8")); } catch (JSONException e) { error(out, 400, "Bad request"); return; }
+            String action = in.optString("action");
+            if ("add".equals(action) && cfg.historyOn() && in.optJSONObject("item") != null) history.add(in.getJSONObject("item"));
+            else if ("progress".equals(action) && cfg.historyOn()) history.progress(in.optString("key"), in.optDouble("pos", 0), in.optDouble("dur", 0));
+            else if ("remove".equals(action)) history.remove(in.optString("key"));
+            else if ("clear".equals(action)) history.clear();
+            else if ("enable".equals(action)) {
+                JSONObject c = new JSONObject().put("history", in.optBoolean("on", true));
+                cfg.save(c);
+                if (!in.optBoolean("on", true)) history.clear();
+            }
+        }
+        boolean on = cfg.historyOn();
+        json(out, 200, new JSONObject().put("enabled", on).put("items", on ? history.list(locked()) : new JSONArray()));
     }
 
     private void parental(Req r, OutputStream out) throws IOException, JSONException {
