@@ -13,9 +13,10 @@ button{font:inherit;color:inherit}
 .focusable:focus{outline:none}
 
 /* ---------- ambient background (tinted by the selected item) ---------- */
-#bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:radial-gradient(110% 80% at 75% 0%,hsl(var(--h,220) 45% 22%) 0%,hsl(var(--h,220) 40% 9%) 55%,#05070a 100%);transition:background 1s}
+#bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:radial-gradient(110% 80% at 75% 0%,hsl(var(--h,220) 45% 22%) 0%,hsl(var(--h,220) 40% 9%) 55%,#05070a 100%)}
 #bgimg{position:absolute;left:50%;top:0;width:25%;height:25%;background-size:cover;background-position:center;transform:translateX(-50%) scale(4);transform-origin:50% 0;filter:blur(12px) saturate(1.4);opacity:0;transition:opacity .8s}
 #bgimg.on{opacity:.38}
+#bgimg{display:none!important}   /* the blurred full-screen poster was the single heaviest thing to draw on a Fire Stick */
 #bg:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,7,10,.25) 0%,rgba(5,7,10,.55) 55%,rgba(5,7,10,.92) 100%)}
 
 /* ---------- top bar ---------- */
@@ -70,19 +71,22 @@ main{position:relative;z-index:2;height:calc(100vh - 4.2rem)}
 .hProg{height:4px;width:16rem;background:rgba(255,255,255,.2);border-radius:2px;margin:.1rem 0 .8rem}.hProg i{display:block;height:100%;background:var(--live);border-radius:2px}
 
 /* ---------- rows ---------- */
-#rows{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 0 3rem;scroll-behavior:smooth;scrollbar-width:none}
+#rows{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 0 3rem;scrollbar-width:none}
+#rows #hero{margin-bottom:.2rem}
+.row{content-visibility:auto;contain-intrinsic-size:auto 19rem}   /* rows off screen aren't drawn */
 #rows::-webkit-scrollbar,.strip::-webkit-scrollbar{display:none}
 .row{margin-bottom:.4rem}
 .row h3{font-size:1.1rem;font-weight:700;margin:0 2.6rem .1rem;color:rgba(255,255,255,.92)}
 .row h3 small{font-weight:500;color:var(--muted);font-size:.8rem;margin-left:.6rem}
-.strip{display:flex;gap:1.3rem;overflow-x:auto;overflow-y:hidden;padding:1rem 2.6rem 1.2rem;scroll-behavior:smooth;scrollbar-width:none;perspective:1200px}
+.strip{display:flex;gap:1.3rem;overflow-x:auto;overflow-y:hidden;padding:1rem 2.6rem 1.2rem;scrollbar-width:none}
 
 /* ---------- cards (tilting, Apple TV-style) ---------- */
-.card{position:relative;flex:none;background:none;border:0;padding:0;text-align:left;cursor:pointer;perspective:900px}
-.card .tile{position:relative;border-radius:1rem;overflow:hidden;background:#1a2130;box-shadow:0 12px 26px rgba(0,0,0,.45);
-  transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s;transform-style:preserve-3d;will-change:transform}
+.card{position:relative;flex:none;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+/* speed: no 3D layer per card; only the highlighted card gets the tilt (perspective() is on that one transform) */
+.card .tile{position:relative;isolation:isolate;border-radius:1rem;overflow:hidden;background:#1a2130;box-shadow:0 6px 14px rgba(0,0,0,.4);
+  transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .card .sheen{position:absolute;inset:-20%;background:linear-gradient(115deg,rgba(255,255,255,0) 35%,rgba(255,255,255,.32) 48%,rgba(255,255,255,0) 60%);transform:translateX(-120%);pointer-events:none}
-.card:focus .tile,.card.hov .tile{transform:translateY(-.4rem) scale(1.1) rotateX(5deg) rotateY(var(--ty));box-shadow:0 0 0 3px rgba(255,255,255,.95),0 30px 55px rgba(0,0,0,.7)}
+.card:focus .tile,.card.hov .tile{transform:perspective(900px) translateY(-.4rem) scale(1.1) rotateX(5deg) rotateY(var(--ty));box-shadow:0 0 0 3px rgba(255,255,255,.95),0 30px 55px rgba(0,0,0,.7)}
 .card:focus .sheen{animation:sheen .9s ease-out .05s 1 both}
 @keyframes sheen{from{transform:translateX(-120%)}to{transform:translateX(120%)}}
 .card .cap{margin-top:.7rem;transition:transform .28s,color .2s;color:rgba(255,255,255,.72);max-width:100%}
@@ -137,7 +141,7 @@ aside::-webkit-scrollbar{display:none}
 .headrow{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin:0 0 .2rem}
 #heading{font-size:1.05rem;color:var(--muted)}#heading b{color:var(--text);font-size:1.25rem}
 #tip{color:var(--muted);font-size:.75rem;white-space:nowrap}#tip b{color:var(--text)}
-.grid{display:flex;flex-wrap:wrap;gap:1.4rem 1.3rem;padding:1rem .2rem 1rem;perspective:1400px}
+.grid{display:flex;flex-wrap:wrap;gap:1.4rem 1.3rem;padding:1rem .2rem 1rem}
 .section h4{font-size:1rem;color:var(--muted);font-weight:600;margin:1rem 0 0}
 .empty{color:var(--muted);padding:2.5rem 0;line-height:1.6;width:100%}
 .empty.small{padding:.6rem 0}
@@ -282,6 +286,7 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
 
 <main>
   <section class="view" id="homeView">
+   <div id="rows">
     <div id="hero">
       <div id="heroArt"><div class="art" id="art1"></div><div class="art" id="art2"></div></div>
       <div class="heroInfo">
@@ -296,7 +301,8 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
         </div>
       </div>
     </div>
-    <div id="rows"></div>
+    <div id="rowList"></div>
+   </div>
   </section>
 
   <section class="view" id="browseView" hidden>
@@ -448,7 +454,7 @@ function afterListChange(){
 /* ---------- Continue watching (kept on the Fire Stick; TV and phones share it) ---------- */
 function histPost(o){
   return fetch('/api/history',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})
-    .then(r=>r.json()).then(d=>{ if(d && Array.isArray(d.items)){ S.hist=d; if(o.action!=='progress' && S.view==='home' && $('#player').hidden) renderHome(); } return d; }).catch(()=>null);
+    .then(r=>r.json()).then(d=>{ if(d && Array.isArray(d.items)){ S.hist=d; if(o.action!=='progress' && S.view==='home' && $('#player').hidden) scheduleHome(); } return d; }).catch(()=>null);
 }
 async function loadHistory(){ try{ S.hist=await api('/api/history'); }catch(e){} }
 const histGet=key=>S.hist.items.find(h=>h.key===key);
@@ -656,13 +662,16 @@ function loadHomeRow(x){
   const k=x.module+':'+x.id; if(S.homeData.has(k)) return;
   S.homeData.set(k,{loading:true});
   api('/api/vod/list?'+new URLSearchParams({module:x.module, category:x.id, page:1, search:''}))
-    .then(d=>{ S.homeData.set(k,{items:d.items.slice(0,24), total:d.total}); if(S.view==='home') renderHome(); })
+    .then(d=>{ S.homeData.set(k,{items:d.items.slice(0,20), total:d.total});
+      const ph=document.querySelector(`#rowList .row[data-rk="${CSS.escape(k)}"]`);
+      if(ph && S.view==='home'){ const html=planRow(x); if(html){ ph.insertAdjacentHTML('afterend', html); } ph.remove(); }
+      else if(S.view==='home') scheduleHome(); })
     .catch(()=>S.homeData.set(k,{items:[], total:0}));
 }
 function planRow(x){
-  if(x.kind==='live'){ const list=S.live.channels.filter(c=>c.genre===x.id); return rowHTML(x.title, list.slice(0,24), 'chan', `${list.length} channels`); }
+  if(x.kind==='live'){ const list=S.live.channels.filter(c=>c.genre===x.id); return rowHTML(x.title, list.slice(0,20), 'chan', `${list.length} channels`); }
   const d=S.homeData.get(x.module+':'+x.id);
-  if(!d || d.loading) return `<div class="row"><h3>${esc(x.title)}<small>loading…</small></h3><div class="strip" style="height:17rem"></div></div>`;
+  if(!d || d.loading) return `<div class="row" data-rk="${esc(x.module+':'+x.id)}"><h3>${esc(x.title)}<small>loading…</small></h3><div class="strip" style="height:17rem"></div></div>`;
   return rowHTML(x.title, d.items, 'vod', d.total?`${d.total} titles`:'');
 }
 function rowHTML(title, items, kind, sub){
@@ -674,11 +683,11 @@ async function renderHome(){
   if(!S.homePlan) buildHomePlan();
   const P=S.homePlan;
   const fav=S.prefs.favorites.map(id=>S.byId.get(id)).filter(Boolean);
-  const cw=S.hist.enabled?S.hist.items.slice(0,24).map(h=>{ const c=histCard(h); return c?c.replace('<div class="tile">',`<div class="tile"><span class="cwx" data-cwx="${esc(h.key)}" role="button" aria-label="Remove">✕</span>`):''; }).filter(Boolean):[];
+  const cw=S.hist.enabled?S.hist.items.slice(0,20).map(h=>{ const c=histCard(h); return c?c.replace('<div class="tile">',`<div class="tile"><span class="cwx" data-cwx="${esc(h.key)}" role="button" aria-label="Remove">✕</span>`):''; }).filter(Boolean):[];
   let h=cw.length?`<div class="row cw"><h3>Continue watching<small>hold OK or press ☰ to remove</small></h3><div class="strip">${cw.join('')}</div></div>`:'';
   h+=P.top.map(planRow).join('');
-  if(P.sports){ const sp=S.live.channels.filter(c=>P.sports.ids.includes(c.genre)); h+=rowHTML('Sports', sp.slice(0,30), 'chan', `${sp.length} channels`); }
-  h+=rowHTML('My channels', fav, 'chan') + rowHTML('My movies & shows', S.prefs.vod_favorites, 'vod');
+  if(P.sports){ const sp=S.live.channels.filter(c=>P.sports.ids.includes(c.genre)); h+=rowHTML('Sports', sp.slice(0,20), 'chan', `${sp.length} channels`); }
+  h+=rowHTML('My channels', fav.slice(0,30), 'chan') + rowHTML('My movies & shows', S.prefs.vod_favorites.slice(0,30), 'vod');
   h+=P.rest.map(planRow).join('');
   if(P.other && P.other.length){
     const counts={}; S.live.channels.forEach(c=>counts[c.genre]=(counts[c.genre]||0)+1);
@@ -688,11 +697,14 @@ async function renderHome(){
   const keep=document.activeElement && document.activeElement.closest && document.activeElement.closest('#rows .card');
   const keepSel=keep?(keep.dataset.hk?`#rows .card[data-hk="${CSS.escape(keep.dataset.hk)}"]`:keep.dataset.id?`#rows .card[data-id="${CSS.escape(keep.dataset.id)}"]`:keep.dataset.vk?`#rows .card[data-vk="${CSS.escape(keep.dataset.vk)}"]`:keep.dataset.gocat?`#rows .card[data-gocat="${CSS.escape(keep.dataset.gocat)}"]`:null):null;
   const st=$('#rows').scrollTop;
-  $('#rows').innerHTML=h;
+  $('#rowList').innerHTML=h;
   fav.slice(0,24).forEach(c=>wantEPG(c.id));
   if(keepSel && S.view==='home' && $('#player').hidden){ const el=document.querySelector(keepSel); if(el){ el.focus({preventScroll:true}); $('#rows').scrollTop=st; const strip=el.closest('.strip'); if(strip) strip.scrollLeft=Math.max(0, el.offsetLeft-strip.offsetLeft-40); } }
   if(!S.heroItem){ const first=$('#rows .card'); if(first) setHero(first); }
 }
+/* many rows arrive one by one at start: draw them together instead of redrawing Home for each */
+let homeT=null;
+function scheduleHome(){ clearTimeout(homeT); homeT=setTimeout(()=>{ if(S.view==='home' && $('#player').hidden) renderHome(); }, 160); }
 async function loadHomeVod(){
   try{
     const [v, se]=await Promise.all([
@@ -808,7 +820,7 @@ async function loadLive(refresh){
     if(S.view==='live') renderLive(); else if(S.view==='home') renderHome();
   }catch(e){
     if(S.view==='live') showError(e.message, ()=>loadLive(true));
-    else if(S.view==='home'){ $('#hTitle').textContent='Couldn’t load channels'; $('#hDesc').textContent=e.message; $('#rows').innerHTML='<div style="padding:0 2.6rem"><button class="btn focusable" id="retry">Try again</button></div>'; $('#retry').onclick=()=>loadLive(true); $('#retry').focus(); }
+    else if(S.view==='home'){ $('#hTitle').textContent='Couldn’t load channels'; $('#hDesc').textContent=e.message; $('#rowList').innerHTML='<div style="padding:0 2.6rem"><button class="btn focusable" id="retry">Try again</button></div>'; $('#retry').onclick=()=>loadLive(true); $('#retry').focus(); }
   }
 }
 function catTitle(){
@@ -1452,7 +1464,25 @@ $('#favBtn').onclick=()=>{ if(!S.cur) return; if(S.cur.kind==='live') toggleFav(
 
 /* ---------- remote-control navigation ---------- */
 function focusables(scope){ if(!scope && !$('#pinPanel').hidden) scope=$('#pinPanel'); if(!scope && !$('#themePanel').hidden) scope=$('#themePanel'); if(!scope && !$('#menuPanel').hidden) scope=$('#menuPanel'); if(!scope && !$('#cardSheet').hidden) scope=$('#cardSheet'); if(!scope && !$('#updBar').hidden && document.activeElement && document.activeElement.closest && document.activeElement.closest('#updBar')) scope=$('#updBar'); return [...(scope||document).querySelectorAll(scope&&scope.id==='osd'?'.pbtn':'.focusable')].filter(e=>e.offsetParent!==null && !e.closest('[hidden]') && !e.hidden); }
+/* Home rows below the screen aren't laid out (to keep things fast), so up/down between rows goes row by row */
+function moveRow(a, dir){
+  const row=a.closest('.row'); let t=dir==='up'?row.previousElementSibling:row.nextElementSibling;
+  while(t && !t.querySelector('.card')) t=dir==='up'?t.previousElementSibling:t.nextElementSibling;
+  if(!t){ if(dir==='up'){ const h=$('#hPlay'); if(h && !h.closest('[hidden]')){ h.focus({preventScroll:true}); $('#rows').scrollTop=0; } } return; }
+  t.style.contentVisibility='visible';
+  const ax=a.getBoundingClientRect(), cx=ax.left+ax.width/2;
+  let best=null, bd=Infinity;
+  for(const c of t.querySelectorAll('.card')){ const r=c.getBoundingClientRect(), d=Math.abs(r.left+r.width/2-cx); if(d<bd){ bd=d; best=c; } }
+  if(!best) return;
+  document.documentElement.style.setProperty('--ty','0deg');
+  best.focus({preventScroll:true});
+  const strip=best.closest('.strip'); if(strip){ const sr=strip.getBoundingClientRect(), br=best.getBoundingClientRect();
+    if(br.left<sr.left+40) strip.scrollLeft-=(sr.left+40-br.left); if(br.right>sr.right-40) strip.scrollLeft+=(br.right-(sr.right-40)); }
+  homeScroll(best);
+}
 function move(dir, scope){
+  const list0=document.activeElement;
+  if(!scope && (dir==='up'||dir==='down') && list0 && list0.classList && list0.classList.contains('card') && list0.closest('#rowList')){ moveRow(list0, dir); return; }
   const list=focusables(scope), a=document.activeElement;
   if(!a || !list.includes(a)){ (list.find(e=>e.classList.contains('card'))||list[0])?.focus(); return; }
   const r=a.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
@@ -1473,8 +1503,14 @@ function move(dir, scope){
     best.scrollIntoView({block:'nearest', inline:'nearest'});
     const strip=best.closest('.strip'); if(strip){ const sr=strip.getBoundingClientRect(), br=best.getBoundingClientRect();
       if(br.left<sr.left+40) strip.scrollLeft-= (sr.left+40-br.left); if(br.right>sr.right-40) strip.scrollLeft+=(br.right-(sr.right-40)); }
-    if(best.closest('#rows')){ const row=best.closest('.row'), rows=$('#rows'); rows.scrollTop=Math.max(0,row.offsetTop-rows.offsetTop-8); }
+    if(best.closest('#rows')){ homeScroll(best); }
   }
+}
+/* Home: the banner is at the top of the page and scrolls away once you move below the first row */
+function homeScroll(el){
+  const rows=$('#rows'), row=el.closest('.row'), first=$('#rowList .row');
+  if(!row || row===first || el.closest('#hero')){ rows.scrollTop=0; return; }
+  rows.scrollTop=Math.max(0,row.offsetTop-$('#hero').offsetTop-8);
 }
 const DIRS={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'};
 const isBack=e=>['Escape','GoBack','BrowserBack','XF86Back'].includes(e.key)||e.keyCode===10009||e.keyCode===461;
