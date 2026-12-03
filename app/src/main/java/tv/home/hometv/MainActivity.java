@@ -5,6 +5,9 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.SurfaceView;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -18,6 +21,7 @@ public class MainActivity extends Activity {
     private static final int PORT = 8765;
     private static LocalServer server;
     private WebView web;
+    private NativePlayer nativePlayer;
     private long lastBack;
 
     @Override
@@ -43,7 +47,20 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
-        setContentView(web);
+        // The built-in video player draws on this surface, underneath the (then transparent) web page.
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        SurfaceView surface = new SurfaceView(this);
+        surface.setFocusable(false);
+        root.addView(surface, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        try {
+            nativePlayer = new NativePlayer(this, web, surface);
+            web.addJavascriptInterface(nativePlayer, "HomeTVNative");
+        } catch (Throwable t) {
+            nativePlayer = null;          // the page falls back to its own player
+        }
+        setContentView(root);
         web.requestFocus();
         web.loadUrl("http://127.0.0.1:" + PORT + "/");
     }
@@ -118,6 +135,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (nativePlayer != null) { nativePlayer.release(); nativePlayer = null; }
         if (web != null) {
             web.destroy();
             web = null;
