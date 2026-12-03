@@ -69,6 +69,15 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_CHANNEL_DOWN:
                 if (up) js("window.hometvZap&&hometvZap(1)", null);
                 return true;
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                if (up) js("window.hometvMedia&&hometvMedia('rw')", null);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                if (up) js("window.hometvMedia&&hometvMedia('ff')", null);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                if (up) js("window.hometvMedia&&hometvMedia('pp')", null);
+                return true;
             default:
                 return super.dispatchKeyEvent(e);
         }

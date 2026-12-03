@@ -101,6 +101,11 @@ main{position:relative;z-index:2;height:calc(100vh - 4.2rem)}
 .pb{position:absolute;left:.8rem;right:.8rem;bottom:.6rem;height:4px;background:rgba(255,255,255,.22);border-radius:2px;display:none}
 .pb.on{display:block}.pb i{display:block;height:100%;background:#fff;border-radius:2px}
 .poster .pb{z-index:2;left:.5rem;right:.5rem;bottom:.5rem;background:rgba(0,0,0,.45)}.poster .pb i{background:var(--accent)}
+.cwx{display:none;position:absolute;top:.4rem;right:.4rem;z-index:3;width:1.9rem;height:1.9rem;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:.95rem;line-height:1.9rem;text-align:center}
+@media (pointer:coarse){.cwx{display:block}.row.cw h3 small{display:none}}
+#cardSheet{position:fixed;inset:0;z-index:29;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
+#cardSheet .box{background:#151922;border:1px solid rgba(255,255,255,.1);border-radius:1.2rem;padding:1rem;width:min(26rem,92vw);box-shadow:0 30px 80px rgba(0,0,0,.6);color:#f2f4f7;display:flex;flex-direction:column;gap:.3rem}
+#cardSheet h2{margin:.2rem .6rem .5rem;font-size:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card.catc{width:13rem}.catc .tile{height:7.2rem;display:flex;flex-direction:column;justify-content:flex-end;padding:.8rem 1rem;font-weight:800;font-size:1.05rem;line-height:1.15;background:linear-gradient(150deg,hsl(var(--h) 40% 28%),hsl(var(--h) 40% 12%))}
 .catc .tile small{font-weight:500;font-size:.75rem;opacity:.75;margin-top:.25rem}
 .cat.grp{color:var(--text);font-weight:600}.cat.sub{padding-left:1.6rem;font-size:.92em}
@@ -321,6 +326,7 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
       <button class="btn pbtn" id="closeBtn">✕ Close</button>
       <button class="btn pbtn live-only" id="prevBtn">▲ Previous</button>
       <button class="btn pbtn live-only" id="nextBtn">▼ Next</button>
+      <button class="btn pbtn live-only" id="lastBtn" hidden>↩ Last channel</button>
       <button class="btn pbtn" id="favBtn">☆ My List</button>
       <button class="btn pbtn" id="ccBtn" hidden>CC Off</button>
       <button class="btn pbtn" id="syncM" hidden title="Show subtitles earlier">⇠ Sync −0.5s</button>
@@ -341,6 +347,12 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
   <div class="mi-sep"></div>
   <button class="mi focusable" id="miUpdate">⬆ Check for updates<small id="miUpdState"></small></button>
   <button class="mi focusable" id="miSetup">⚙ Settings<small>portal, subtitles, phones</small></button>
+</div></div>
+<div id="cardSheet" hidden><div class="box">
+  <h2 id="csTitle"></h2>
+  <button class="mi focusable" id="csRemove">✕ Remove from Continue watching<small></small></button>
+  <button class="mi focusable" id="csFav">★ Add to My List<small></small></button>
+  <button class="mi focusable" id="csCancel">Cancel<small></small></button>
 </div></div>
 <div id="updBar" hidden><span id="updMsg"></span><button class="btn focusable" id="updGo">Update</button><button class="btn focusable" id="updLater">Later</button></div>
 <div id="themePanel" hidden><div class="box"><h2>Theme</h2><p>Pick a look. Your choice is remembered on this TV.</p><div class="themes" id="themeList"></div></div></div>
@@ -654,8 +666,8 @@ async function renderHome(){
   if(!S.homePlan) buildHomePlan();
   const P=S.homePlan;
   const fav=S.prefs.favorites.map(id=>S.byId.get(id)).filter(Boolean);
-  const cw=S.hist.enabled?S.hist.items.slice(0,24).map(histCard).filter(Boolean):[];
-  let h=cw.length?`<div class="row"><h3>Continue watching</h3><div class="strip">${cw.join('')}</div></div>`:'';
+  const cw=S.hist.enabled?S.hist.items.slice(0,24).map(h=>{ const c=histCard(h); return c?c.replace('<div class="tile">',`<div class="tile"><span class="cwx" data-cwx="${esc(h.key)}" role="button" aria-label="Remove">✕</span>`):''; }).filter(Boolean):[];
+  let h=cw.length?`<div class="row cw"><h3>Continue watching<small>hold OK or press ☰ to remove</small></h3><div class="strip">${cw.join('')}</div></div>`:'';
   h+=P.top.map(planRow).join('');
   if(P.sports){ const sp=S.live.channels.filter(c=>P.sports.ids.includes(c.genre)); h+=rowHTML('Sports', sp.slice(0,30), 'chan', `${sp.length} channels`); }
   h+=rowHTML('My channels', fav, 'chan') + rowHTML('My movies & shows', S.prefs.vod_favorites, 'vod');
@@ -1231,9 +1243,23 @@ video.addEventListener('error',()=>{ if(!mp && !hls && video.getAttribute('src')
 
 function playLive(c, list){
   if(!c) return;
+  if(S.playingCh && S.playingCh.id!==c.id) S.lastCh=S.playingCh;
+  S.playingCh=c;
   S.cur={kind:'live', ch:c, list:(list&&list.length)?list:S.live.channels};
   openPlayer(); renderOSD(); addRecent(c.id);
   startStream('live',{id:c.id}); loadEPG(c);
+}
+function lastChannel(){
+  const L=S.lastCh; if(!L){ toast('No previous channel yet'); return; }
+  clearTimeout(zap.t); playLive(L, S.cur && S.cur.list); showOSD(); toast('↩ '+L.name);
+}
+$('#lastBtn').onclick=()=>lastChannel();
+function hometvMedia(a){
+  if($('#player').hidden || !S.cur) return false;
+  showOSD();
+  if(S.cur.kind==='live'){ if(a==='rw') lastChannel(); return true; }
+  if(a==='rw'){ seek(-10); seekFx('⏪ 10s'); } else if(a==='ff'){ seek(30); seekFx('30s ⏩'); } else if(a==='pp'){ if(S.needTap){ S.needTap=false; video.play(); } else video.paused?video.play():video.pause(); }
+  return true;
 }
 function zap(d){
   const L=S.cur.list; let i=L.findIndex(x=>x.id===S.cur.ch.id);
@@ -1243,6 +1269,7 @@ function zap(d){
 function renderOSD(){
   const c=S.cur; if(!c) return;
   $('#topTitle').textContent=c.kind==='live'?c.ch.name:c.title;
+  const lb=$('#lastBtn'); lb.hidden=!(c.kind==='live' && S.lastCh && S.lastCh.id!==(S.playingCh&&S.playingCh.id)); if(!lb.hidden) lb.textContent='↩ '+S.lastCh.name;
   if(c.kind==='live'){
     $('#osd-num').textContent=c.ch.number||''; $('#osd-name').textContent=c.ch.name; $('#osd-tags').innerHTML='';
     $('#favBtn').textContent=isFav(c.ch.id)?'★ In My List':'☆ My List';
@@ -1307,7 +1334,7 @@ $('#nextBtn').onclick=()=>zap(1);
 $('#favBtn').onclick=()=>{ if(!S.cur) return; if(S.cur.kind==='live') toggleFav(S.cur.ch.id); else toggleVodFav(S.cur.v); renderOSD(); if(S.cur.kind==='live') loadEPG(S.cur.ch); };
 
 /* ---------- remote-control navigation ---------- */
-function focusables(scope){ if(!scope && !$('#pinPanel').hidden) scope=$('#pinPanel'); if(!scope && !$('#themePanel').hidden) scope=$('#themePanel'); if(!scope && !$('#menuPanel').hidden) scope=$('#menuPanel'); if(!scope && !$('#updBar').hidden && document.activeElement && document.activeElement.closest && document.activeElement.closest('#updBar')) scope=$('#updBar'); return [...(scope||document).querySelectorAll(scope&&scope.id==='osd'?'.pbtn':'.focusable')].filter(e=>e.offsetParent!==null && !e.closest('[hidden]') && !e.hidden); }
+function focusables(scope){ if(!scope && !$('#pinPanel').hidden) scope=$('#pinPanel'); if(!scope && !$('#themePanel').hidden) scope=$('#themePanel'); if(!scope && !$('#menuPanel').hidden) scope=$('#menuPanel'); if(!scope && !$('#cardSheet').hidden) scope=$('#cardSheet'); if(!scope && !$('#updBar').hidden && document.activeElement && document.activeElement.closest && document.activeElement.closest('#updBar')) scope=$('#updBar'); return [...(scope||document).querySelectorAll(scope&&scope.id==='osd'?'.pbtn':'.focusable')].filter(e=>e.offsetParent!==null && !e.closest('[hidden]') && !e.hidden); }
 function move(dir, scope){
   const list=focusables(scope), a=document.activeElement;
   if(!a || !list.includes(a)){ (list.find(e=>e.classList.contains('card'))||list[0])?.focus(); return; }
@@ -1337,8 +1364,28 @@ const isBack=e=>['Escape','GoBack','BrowserBack','XF86Back'].includes(e.key)||e.
 const isFavKey=e=>['f','F','ColorF0Red','ContextMenu'].includes(e.key)||e.keyCode===403;
 
 /* Hooks also called by the Fire TV app for the remote's Back / Menu / Channel buttons */
+function cwKey(c){ return c.dataset.hk || (c.dataset.id?'live:'+c.dataset.id:''); }
+function openCardSheet(c){
+  const key=cwKey(c); if(!key) return false;
+  S.sheet={card:c, key};
+  const h=histGet(key), name=h&&h.v?parseTitle(h.v.name).title:(c.dataset.id&&S.byId.get(c.dataset.id)?S.byId.get(c.dataset.id).name:'');
+  $('#csTitle').textContent=name;
+  const fav=c.dataset.id?isFav(c.dataset.id):isVodFav(S.vodById.get(c.dataset.vk));
+  $('#csFav').firstChild.textContent=fav?'☆ Remove from My List':'★ Add to My List';
+  $('#cardSheet').hidden=false; $('#csRemove').focus(); return true;
+}
+function closeCardSheet(refocus){ $('#cardSheet').hidden=true; const c=S.sheet&&S.sheet.card; S.sheet=null; if(refocus!==false && c && document.body.contains(c)) c.focus(); }
+async function removeFromCW(key){
+  await histPost({action:'remove', key});
+  toast('Removed from Continue watching');
+}
+$('#csRemove').onclick=async()=>{ const sh=S.sheet; closeCardSheet(false); if(!sh) return; await removeFromCW(sh.key); focusFirst('#rows .card'); };
+$('#csFav').onclick=()=>{ const sh=S.sheet; closeCardSheet(); if(sh){ const c=sh.card; if(c.dataset.id) toggleFav(c.dataset.id); else toggleVodFav(S.vodById.get(c.dataset.vk)); } };
+$('#csCancel').onclick=()=>closeCardSheet();
+$('#cardSheet').addEventListener('click',e=>{ if(e.target.id==='cardSheet') closeCardSheet(); });
 function favCard(c){
   if(!c) return false;
+  if(c.closest('.row.cw')) return openCardSheet(c);
   if(c.dataset.id){ toggleFav(c.dataset.id); return true; }
   if(c.dataset.vk){ toggleVodFav(S.vodById.get(c.dataset.vk)); return true; }
   return false;
@@ -1348,6 +1395,7 @@ function hometvBack(){
   if(!$('#themePanel').hidden){ applyTheme(getTheme()); closeThemes(); return true; }
   if(!$('#player').hidden){ closePlayer(); return true; }
   if(!$('#menuPanel').hidden){ closeMenu(); return true; }
+  if(!$('#cardSheet').hidden){ closeCardSheet(); return true; }
   if(document.activeElement===$('#q')){ goView('home'); return true; }
   if(S.sub){ S.sub.back(); return true; }
   if(S.view==='search'){ $('#q').focus(); try{ $('#q').select(); }catch(er){} return true; }
@@ -1359,6 +1407,7 @@ function hometvBack(){
 function hometvMenu(){
   if(!$('#pinPanel').hidden) return true;
   if(!$('#menuPanel').hidden){ closeMenu(); return true; }
+  if(!$('#cardSheet').hidden){ closeCardSheet(); return true; }
   if(!$('#themePanel').hidden) return true;
   if(!$('#player').hidden){ $('#favBtn').click(); return true; }
   const c=document.activeElement && document.activeElement.closest && document.activeElement.closest('.card');
@@ -1373,6 +1422,7 @@ function hometvPause(){ if(!$('#player').hidden) closePlayer(); if(!S.parental.l
 const hold={el:null, t:null, done:false};
 document.addEventListener('keydown',e=>{
   const k=e.key, inInput=document.activeElement===$('#q');
+  if(k==='Enter' && ((hold.el && hold.done) || (e.repeat && !$('#cardSheet').hidden))){ e.preventDefault(); return; }   // OK still held after a long-press
   if(!$('#pinPanel').hidden && /^[0-9]$/.test(k)){ e.preventDefault(); const b=$(`#pinPanel .key[data-k="${k}"]`); if(b) b.click(); return; }
   if(!$('#pinPanel').hidden && k==='Backspace'){ e.preventDefault(); $('#pinPanel .key[data-k="del"]').click(); return; }
   if(isBack(e) || (k==='Backspace' && !inInput)){ e.preventDefault(); hometvBack(); return; }
@@ -1390,6 +1440,7 @@ document.addEventListener('keydown',e=>{
       if(k==='ArrowUp'||k==='ChannelUp'||k==='PageUp'||e.keyCode===427){ e.preventDefault(); zap(-1); return; }
       if(k==='ArrowDown'||k==='ChannelDown'||k==='PageDown'||e.keyCode===428){ e.preventDefault(); zap(1); return; }
       if(k==='ArrowLeft'||k==='ArrowRight'){ e.preventDefault(); move(DIRS[k], $('#osd')); return; }
+      if(k==='MediaRewind'||e.keyCode===412){ e.preventDefault(); lastChannel(); return; }
     } else if(S.cur){
       if((k==='ArrowLeft'||k==='ArrowRight') && onBtn){ e.preventDefault(); move(DIRS[k], $('#osd')); return; }
       if(k==='ArrowLeft'||k==='ArrowRight'){ e.preventDefault(); if(k==='ArrowLeft'){ seek(-10); seekFx('⏪ 10s'); } else { seek(30); seekFx('30s ⏩'); } return; }
@@ -1463,6 +1514,7 @@ $('#cats').addEventListener('click',e=>{
   if(S.view==='live'){ S.cat=b.dataset.cat; renderLive(); } else { S.vod.cat=b.dataset.cat; loadVod(true); }
 });
 document.addEventListener('click',e=>{
+  const x=e.target.closest && e.target.closest('.cwx'); if(x){ e.preventDefault(); e.stopPropagation(); removeFromCW(x.dataset.cwx); return; }
   const b=e.target.closest && e.target.closest('.card'); if(!b || !b.closest('main')) return;
   if(b.dataset.back){ if(S.sub) S.sub.back(); return; }
   if(b.dataset.season!==undefined && S.sub && S.sub.seasons){

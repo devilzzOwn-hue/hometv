@@ -73,6 +73,7 @@ public class LocalServer {
         this.port = port;
         this.cfg = new Config(this.ctx);
         this.portal = new Portal(cfg);
+        this.portal.setDiskDir(this.ctx.getFilesDir());
         this.prefsFile = new File(this.ctx.getFilesDir(), "prefs.json");
         this.history = new History(this.ctx.getFilesDir());
         this.subs = new OpenSubs(cfg, this.ctx.getCacheDir());

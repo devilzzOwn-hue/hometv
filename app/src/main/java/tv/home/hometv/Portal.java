@@ -45,6 +45,48 @@ public class Portal {
 
     public Portal(Config cfg) { this.cfg = cfg; }
 
+    // ---------------------------------------------------------------- disk cache (fast start)
+    /* The channel list, categories and first page of each list are kept on the device. On start they are
+       shown straight away and quietly refreshed from the portal in the background. */
+    private java.io.File diskDir;
+    private final java.util.concurrent.ExecutorService bg = java.util.concurrent.Executors.newFixedThreadPool(2);
+    private final Set<String> refreshing = Collections.synchronizedSet(new HashSet<String>());
+    private static final long LIVE_STALE_MS = 30 * 60 * 1000L, LIST_STALE_MS = 20 * 60 * 1000L, DISK_MAX_MS = 7L * 24 * 3600 * 1000;
+
+    public void setDiskDir(java.io.File dir) {
+        diskDir = new java.io.File(dir, "portal-cache");
+        diskDir.mkdirs();
+    }
+
+    private java.io.File diskFile(String name) {
+        String who = Integer.toHexString((cfg.get("portal_url") + "|" + cfg.get("mac")).hashCode());
+        return new java.io.File(diskDir, who + "-" + name.replaceAll("[^A-Za-z0-9_.-]", "_") + ".json");
+    }
+
+    /** {at, data} or null. */
+    private JSONObject diskRead(String name) {
+        if (diskDir == null) return null;
+        java.io.File f = diskFile(name);
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > DISK_MAX_MS) return null;
+        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+            return new JSONObject(readAll(in));
+        } catch (Exception e) { return null; }
+    }
+
+    private void diskWrite(String name, Object data) {
+        if (diskDir == null) return;
+        try (java.io.OutputStream o = new java.io.FileOutputStream(diskFile(name))) {
+            o.write(new JSONObject().put("at", System.currentTimeMillis()).put("data", data).toString().getBytes("UTF-8"));
+        } catch (Exception ignored) { }
+    }
+
+    private void refreshLater(final String name, final Runnable job) {
+        if (!refreshing.add(name)) return;
+        bg.execute(new Runnable() { @Override public void run() {
+            try { job.run(); } finally { refreshing.remove(name); }
+        } });
+    }
+
     /** Category / title names that indicate adult content. */
     static final java.util.regex.Pattern ADULT = java.util.regex.Pattern.compile(
             "(?i)(\\badult|\\bxxx\\b|porn|\\b18\\s*\\+|\\+\\s*18\\b|\\bfor\\s+adults\\b|erotic|\\bx-?rated\\b|playboy|brazzers|hustler|\\bnsfw\\b|\\bsexy?\\b|after\\s*dark|\\bhot\\s+(movies|videos|clips)\\b|\\bblue\\s+films?\\b)");
@@ -283,6 +325,22 @@ public class Portal {
     // ---------------------------------------------------------------- live TV
     public synchronized JSONObject liveListing(boolean refresh) throws PortalException {
         if (live != null && !refresh && System.currentTimeMillis() - liveAt < CACHE_MS) return live;
+        if (live == null && !refresh) {
+            JSONObject d = diskRead("live");
+            JSONObject data = d == null ? null : d.optJSONObject("data");
+            if (data != null && data.optJSONObject("live") != null && data.optJSONObject("cmds") != null) {
+                live = data.optJSONObject("live");
+                JSONObject cm = data.optJSONObject("cmds");
+                cmdById.clear();
+                java.util.Iterator<String> it = cm.keys();
+                while (it.hasNext()) { String k = it.next(); cmdById.put(k, cm.optString(k)); }
+                liveAt = d.optLong("at");
+                if (System.currentTimeMillis() - liveAt > LIVE_STALE_MS) refreshLater("live", new Runnable() { @Override public void run() {
+                    try { liveListing(true); } catch (PortalException ignored) { }
+                } });
+                return live;
+            }
+        }
         try {
             JSONArray genres = new JSONArray();
             Object g = call(map("type", "itv", "action", "get_genres"), 30000);
@@ -339,6 +397,7 @@ public class Portal {
             live = new JSONObject().put("genres", genres).put("channels", chArr)
                     .put("loaded_at", System.currentTimeMillis() / 1000);
             liveAt = System.currentTimeMillis();
+            diskWrite("live", new JSONObject().put("live", live).put("cmds", new JSONObject(cmds)));
             return live;
         } catch (JSONException e) {
             throw new PortalException("Couldn't read the channel list: " + e.getMessage());
@@ -372,7 +431,22 @@ public class Portal {
     public JSONArray vodCategories() throws PortalException { return categories("vod"); }
 
     public JSONArray categories(String module) throws PortalException {
-        String mod = "series".equals(module) ? "series" : "vod";
+        final String mod = "series".equals(module) ? "series" : "vod";
+        JSONObject d = diskRead("cats-" + mod);
+        if (d != null && d.optJSONArray("data") != null) {
+            JSONArray out = d.optJSONArray("data");
+            Set<String> adult = new HashSet<>();
+            for (int i = 0; i < out.length(); i++) { JSONObject c = out.optJSONObject(i); if (c != null && c.optBoolean("adult")) adult.add(c.optString("id")); }
+            synchronized (adultCats) { if (!adultCats.containsKey(mod)) adultCats.put(mod, adult); }
+            if (System.currentTimeMillis() - d.optLong("at") > LIST_STALE_MS) refreshLater("cats-" + mod, new Runnable() { @Override public void run() {
+                try { fetchCategories(mod); } catch (PortalException ignored) { }
+            } });
+            return out;
+        }
+        return fetchCategories(mod);
+    }
+
+    private JSONArray fetchCategories(String mod) throws PortalException {
         Object js = call(map("type", mod, "action", "get_categories"), 20000);
         JSONArray out = new JSONArray();
         Set<String> adult = new HashSet<>();
@@ -388,6 +462,7 @@ public class Portal {
             }
         }
         synchronized (adultCats) { adultCats.put(mod, adult); }
+        if (out.length() > 0) diskWrite("cats-" + mod, out);
         return out;
     }
 
@@ -422,7 +497,24 @@ public class Portal {
         return items;
     }
 
-    private JSONObject list(String module, String category, int page, String search) throws PortalException {
+    private JSONObject list(final String module, final String category, int page, String search) throws PortalException {
+        if (page == 1 && (search == null || search.isEmpty())) {
+            final String name = "list-" + module + "-" + (category == null || category.isEmpty() ? "all" : category);
+            JSONObject d = diskRead(name);
+            if (d != null && d.optJSONObject("data") != null) {
+                if (System.currentTimeMillis() - d.optLong("at") > LIST_STALE_MS) refreshLater(name, new Runnable() { @Override public void run() {
+                    try { diskWrite(name, fetchList(module, category, 1, "")); } catch (PortalException ignored) { }
+                } });
+                return d.optJSONObject("data");
+            }
+            JSONObject res = fetchList(module, category, 1, "");
+            if (res.optJSONArray("items") != null && res.optJSONArray("items").length() > 0) diskWrite(name, res);
+            return res;
+        }
+        return fetchList(module, category, page, search);
+    }
+
+    private JSONObject fetchList(String module, String category, int page, String search) throws PortalException {
         Map<String, String> p = map("type", module, "action", "get_ordered_list",
                 "category", category == null || category.isEmpty() ? "*" : category,
                 "genre", "*", "sortby", "added", "fav", "0", "p", String.valueOf(page));
