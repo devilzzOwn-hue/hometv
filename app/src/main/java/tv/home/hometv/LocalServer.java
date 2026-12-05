@@ -341,6 +341,7 @@ public class LocalServer {
             catch (JSONException e) { error(out, 400, "Bad request"); return; }
             cfg.save(in);
             subs.reset();
+            if (in.has("background_server")) ServerService.apply(ctx);
             if (in.has("history") && !in.optBoolean("history", true)) history.clear();   // history off = nothing kept
             if (in.has("portal_url") || in.has("mac")) portal.reset();
             else { json(out, 200, new JSONObject().put("ok", true)); return; }

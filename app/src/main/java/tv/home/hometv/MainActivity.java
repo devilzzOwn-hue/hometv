@@ -29,10 +29,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        if (server == null) {
-            server = new LocalServer(getApplicationContext(), PORT);
-            server.start();
-        }
+        server = ServerService.server(this);
+        ServerService.apply(this);          // keep phone watching available in the background (if switched on)
 
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(12, 16, 22));
