@@ -12,11 +12,7 @@ android {
         targetSdk 34
         // versionCode = the GitHub build number (release tag "build-N"), so the in-app updater can compare them
         versionCode((project.findProperty('buildNumber') ?: '17') as Integer)
-<<<<<<< Updated upstream
-        versionName "3.2"
-=======
         versionName "3.4"
->>>>>>> Stashed changes
     }
 
     signingConfigs {
