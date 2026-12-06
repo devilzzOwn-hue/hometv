@@ -21,6 +21,7 @@ import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
@@ -45,6 +46,8 @@ public class NativePlayer implements Player.Listener {
     private ExoPlayer player;
     private Tracks lastTracks = Tracks.EMPTY;
     private boolean sentMeta;
+    private int errCount;
+    private long errWindow;
 
     // read from the JavaScript bridge thread
     private volatile double pos = 0, dur = -1;
@@ -81,7 +84,9 @@ public class NativePlayer implements Player.Listener {
                 .setConnectTimeoutMs(20000)
                 .setReadTimeoutMs(30000);
         DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(act, http), ef);
-        player = new ExoPlayer.Builder(act).setMediaSourceFactory(msf).build();
+        // if a hardware decoder fails, try the next available decoder instead of giving up
+        DefaultRenderersFactory rf = new DefaultRenderersFactory(act).setEnableDecoderFallback(true);
+        player = new ExoPlayer.Builder(act, rf).setMediaSourceFactory(msf).build();
         player.setVideoSurfaceView(surface);
         player.addListener(this);
     }
@@ -108,6 +113,7 @@ public class NativePlayer implements Player.Listener {
                 return;
             }
             active = true; ended = false; sentMeta = false; pos = 0; dur = -1; buffering = true; pwr = true;
+            errCount = 0; errWindow = 0;
             lastTracks = Tracks.EMPTY;
             tracksJson = "{\"audio\":[],\"text\":[]}";
             web.setBackgroundColor(Color.TRANSPARENT);
@@ -224,8 +230,22 @@ public class NativePlayer implements Player.Listener {
         emit(playWhenReady ? "play" : "pause", null);
     }
 
+    /* IPTV streams often carry a damaged frame or drop the connection for a moment. Up to 3 times a minute the
+       player quietly reopens the stream where it was (just past the bad spot); only then does the page hear about it. */
     @Override public void onPlayerError(PlaybackException e) {
-        if (!active) return;
+        if (!active || player == null) return;
+        long now = System.currentTimeMillis();
+        if (now - errWindow > 60000) { errWindow = now; errCount = 0; }
+        errCount++;
+        if (errCount <= 3) {
+            emit("recovering", e.getErrorCodeName());
+            long p = Math.max(0, player.getCurrentPosition());
+            boolean seekable = player.isCurrentMediaItemSeekable() && player.getDuration() != C.TIME_UNSET;
+            if (seekable) player.seekTo(p + (e.errorCode >= 4000 && e.errorCode < 5000 ? 1000 : 0));
+            player.prepare();
+            player.setPlayWhenReady(true);
+            return;
+        }
         emit("error", e.getErrorCodeName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
     }
 

@@ -1145,6 +1145,7 @@ window.hometvNativeEvent=(name,data)=>{
   if(name==='cues'){ nat.cues=data||''; renderSubs(); return; }
   if(name==='tracks'){ try{ nat.tracks=JSON.parse(NP.tracks()); }catch(e){} nativeTracks(); return; }
   if(name==='error'){ nativeError(data); return; }
+  if(name==='recovering'){ $('#player').classList.add('loading'); return; }
   if(name==='playing') nat.started=true;
   nat.at=0;
   video.dispatchEvent(new Event(name));
@@ -1201,6 +1202,15 @@ function nativeError(msg){
   if(!nat.started && info){                     // never got going: quietly use the web player instead
     stopNative(); toast('Switching to the backup player');
     if(my===playToken) startWeb(info, S.cur&&S.cur.kind==='live'?'live':'vod', my);
+    return;
+  }
+  // it played, then kept failing: carry on in the web player from the same spot
+  if(info && my===playToken){
+    const c=S.cur, at=c && c.kind==='vod' ? V.currentTime : 0;
+    stopNative();
+    if(c && c.kind==='vod' && at>5) c.resumeAt=at;
+    toast('Switched to the backup player');
+    startWeb(info, c&&c.kind==='live'?'live':'vod', my);
     return;
   }
   failMsg('The video stopped ('+String(msg||'').split(':')[0].replace(/^ERROR_CODE_/,'').toLowerCase().replace(/_/g,' ')+'). Try again or pick another title.');
