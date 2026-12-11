@@ -72,7 +72,8 @@ main{position:relative;z-index:2;height:calc(100vh - 4.2rem)}
 
 /* ---------- rows ---------- */
 #rows{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 0 3rem;scrollbar-width:none}
-#rows #hero{margin-bottom:.2rem}
+#rows #hero{margin-bottom:.2rem;min-height:36vh}
+#rowList .cap small{display:none}
 .row{content-visibility:auto;contain-intrinsic-size:auto 19rem}   /* rows off screen aren't drawn */
 #rows::-webkit-scrollbar,.strip::-webkit-scrollbar{display:none}
 .row{margin-bottom:.4rem}
@@ -522,7 +523,7 @@ function vodCard(v){
   S.vodById.set(vkey(v),v);
   const p=parseTitle(v.name), series=v.is_series||(v.series&&v.series.length);
   const meta=[p.year||v.year, v.rating&&('★ '+v.rating), series&&'Series'].filter(Boolean).join(' · ');
-  const tags=[...p.q.map(x=>`<span class="chip q">${esc(x)}</span>`), ...p.lang.slice(0,1).map(x=>`<span class="chip">${esc(x)}</span>`)].join('');
+  const tags=[...p.q.map(x=>`<span class="chip q">${esc(x)}</span>`), ...p.lang.filter(x=>!/^(hindi|english|eng|hin)$/i.test(x)).slice(0,1).map(x=>`<span class="chip">${esc(x)}</span>`)].join('');
   return `<button class="card poster focusable" data-vk="${esc(vkey(v))}" style="--h:${hueOf(v.name)}"><div class="tile">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy" onerror="this.remove()">`:''}<div class="ph"${v.poster?' style="z-index:-1"':''}>${esc(p.title)}</div><div class="tags">${tags}</div>${isVodFav(v)?'<span class="star">★</span>':''}<i class="sheen"></i></div><div class="cap"><b>${esc(p.title)}</b><small>${esc(meta)}</small><div class="ex">${chipsHTML(p)}${v.desc?`<span class="d">${esc(String(v.desc).slice(0,180))}</span>`:''}</div></div></button>`;
 }
 function refreshChanCard(id){
@@ -621,8 +622,23 @@ const SPORTS_RE=/sport|cricket|ipl|football|soccer|nfl|nba|tennis|golf|f1|racing
 const KIDS_RE=/\bkids?\b|children|cartoon|junior|toddler/i, PK_RE=/pakistan|\burdu\b|^\s*pk\s*[|:\-–]/i, KR_RE=/korea|k-?drama|^\s*kr\s*[|:\-–]/i;
 const OWN_RE=/hindi|english|bollywood|hollywood|\busa?\b|\buk\b|united states|british|canada|australia/i;
 const OTHER_RE=/\b(tamil|telugu|malayalam|kannada|bengali|bangla|marathi|gujarati|punjabi|odia|oriya|bhojpuri|assamese|sindhi|pashto|sinhala|nepali|arabic|arab|french|france|spanish|espa[nñ]ol|latino|latin|mexic\w*|german|deutsch|italian|italia|portug\w*|brazil\w*|turk\w*|persian|farsi|iran\w*|afghan\w*|kurd\w*|russian|polish|polska|romanian|greek|albanian|balkan|ex-?yu|serbian|croatian|bosnian|macedonian|bulgarian|dutch|netherlands|belgi\w*|swedish|norwegian|danish|finnish|nordic|scandinavi\w*|chinese|mandarin|cantonese|japanese|anime|filipino|pinoy|philippin\w*|thai|vietnam\w*|indonesia\w*|malay\w*|african|africa|somali|amharic|ethiopi\w*|nigeria\w*|caribbean|hebrew|israel\w*|armenian|hungar\w*|czech|ukrain\w*|slovak|lithuan\w*|latvi\w*|eston\w*|bangladesh\w*|sri lanka\w*|nepal)\b|^\s*(ar|fr|de|it|es|pt|tr|nl|pl|ro|gr|al|ru|se|no|dk|fi|af|ir|br|mx|cn|jp|ph|th|vn|id|my|lk|np|bd|exyu|latam)\s*[|:\-–]/i;
-function isOtherLang(title){ const t=String(title||''); if(SPORTS_RE.test(t)||KIDS_RE.test(t)||PK_RE.test(t)||KR_RE.test(t)||OWN_RE.test(t)) return false; return OTHER_RE.test(t); }
-function catCard(go, title, n){ return `<button class="card catc focusable" data-gocat="${esc(go)}" style="--h:${hueOf(title)}"><div class="tile">${esc(title)}${n?`<small>${esc(n)}</small>`:''}<i class="sheen"></i></div></button>`; }
+const REGIONAL_RE=/tamil|telugu|telgu|malayalam|kannada|marathi|bengali|bangla|gujarati|gujrati|punjabi|panjabi|bhojpuri|assamese|haryanvi|rajasthani|oriya|odia|konkani|nepali|sinhala|sindhi|pashto|kashmiri|tulu\b|south\s*indian|^\s*(tam|tel|mal|kan|mar|ben|guj|pun|pnj|ori|bho|ta|te|ml|kn|mr|bn|gu|pa|or)\s*[|:\-–]/i;
+const HINDI_EN_RE=/hindi|english|bollywood|hollywood/i;
+function isOtherLang(title){
+  const t=String(title||'');
+  if(SPORTS_RE.test(t)||KIDS_RE.test(t)||PK_RE.test(t)||KR_RE.test(t)) return false;
+  if(REGIONAL_RE.test(t) && !/hindi\s*dub|dubbed\s*(in\s*)?hindi/i.test(t)) return true;   // Tamil, Telugu, … even if the name also says "India" or "HD"
+  if(HINDI_EN_RE.test(t) || OWN_RE.test(t)) return false;
+  return OTHER_RE.test(t);
+}
+/* "HINDI | TV SHOWS" -> "Hindi TV Shows" */
+const KEEP_UP=/^(tv|uk|us|usa|hd|fhd|uhd|4k|8k|ppv|vip|ipl|nba|nfl|ufc|wwe|f1|bbc|cnn|abc|nbc|zee|sab|mtv|ndtv|epl|uae|ott)$/i;
+function prettyCat(t){
+  t=String(t||'').replace(/\s*[|:•]+\s*/g,' ').replace(/\s{2,}/g,' ').trim();
+  if(t!==t.toUpperCase()) return t;
+  return t.toLowerCase().replace(/[a-z0-9]+/g,w=>KEEP_UP.test(w)?w.toUpperCase():w.charAt(0).toUpperCase()+w.slice(1));
+}
+function catCard(go, title, n){ return `<button class="card catc focusable" data-gocat="${esc(go)}" style="--h:${hueOf(title)}"><div class="tile">${esc(prettyCat(title))}${n?`<small>${esc(n)}</small>`:''}<i class="sheen"></i></div></button>`; }
 function goCat(go){
   const [kind, id]=[go.slice(0,go.indexOf(':')), go.slice(go.indexOf(':')+1)];
   if(kind==='live'){ S.cat=id; if(isOtherLang(catTitleOf('live',id))) S.otherOpen.live=true; goView('live'); }
@@ -651,10 +667,10 @@ function buildHomePlan(){
   if(sportsG.length){ sportsG.forEach(g=>used.add(key(g))); plan.sports={kind:'sports', ids:sportsG.map(g=>g.id)}; }
   /* Kids, Pakistani and Korean get their own rows; other languages become one row of category tiles */
   const own=[];
-  for(const re of [KIDS_RE, PK_RE, KR_RE]){ for(const pool of [serC, vodC, liveG]) for(const x of pool) if(!used.has(key(x)) && re.test(x.title) && own.length<9){ used.add(key(x)); own.push(x); } }
+  for(const re of [KIDS_RE, PK_RE, KR_RE]){ const x=pick(re,[serC,vodC,liveG]); if(x) own.push(x); }
   plan.other=[...liveG, ...vodC].filter(x=>!used.has(key(x)) && isOtherLang(x.title));
   plan.other.forEach(x=>used.add(key(x)));
-  plan.rest=[...own, ...liveG.filter(g=>!used.has(key(g))).slice(0,4), ...vodC.filter(c=>!used.has(key(c))).slice(0,2)];
+  plan.rest=own;            // everything else is one press away under Live TV and Movies & Shows
   S.homePlan=plan;
   [...plan.top, ...plan.rest].filter(x=>x.kind==='vod').forEach(loadHomeRow);
 }
@@ -671,12 +687,12 @@ function loadHomeRow(x){
 function planRow(x){
   if(x.kind==='live'){ const list=S.live.channels.filter(c=>c.genre===x.id); return rowHTML(x.title, list.slice(0,20), 'chan', `${list.length} channels`); }
   const d=S.homeData.get(x.module+':'+x.id);
-  if(!d || d.loading) return `<div class="row" data-rk="${esc(x.module+':'+x.id)}"><h3>${esc(x.title)}<small>loading…</small></h3><div class="strip" style="height:17rem"></div></div>`;
+  if(!d || d.loading) return `<div class="row" data-rk="${esc(x.module+':'+x.id)}"><h3>${esc(prettyCat(x.title))}<small>loading…</small></h3><div class="strip" style="height:17rem"></div></div>`;
   return rowHTML(x.title, d.items, 'vod', d.total?`${d.total} titles`:'');
 }
 function rowHTML(title, items, kind, sub){
   if(!items.length) return '';
-  return `<div class="row"><h3>${esc(title)}${sub?`<small>${esc(sub)}</small>`:''}</h3><div class="strip">${items.map(x=>kind==='chan'?chanCard(x):vodCard(x)).join('')}</div></div>`;
+  return `<div class="row"><h3>${esc(prettyCat(title))}</h3><div class="strip">${items.map(x=>kind==='chan'?chanCard(x):vodCard(x)).join('')}</div></div>`;
 }
 async function renderHome(){
   if(!S.live) return;
@@ -684,14 +700,14 @@ async function renderHome(){
   const P=S.homePlan;
   const fav=S.prefs.favorites.map(id=>S.byId.get(id)).filter(Boolean);
   const cw=S.hist.enabled?S.hist.items.slice(0,20).map(h=>{ const c=histCard(h); return c?c.replace('<div class="tile">',`<div class="tile"><span class="cwx" data-cwx="${esc(h.key)}" role="button" aria-label="Remove">✕</span>`):''; }).filter(Boolean):[];
-  let h=cw.length?`<div class="row cw"><h3>Continue watching<small>hold OK or press ☰ to remove</small></h3><div class="strip">${cw.join('')}</div></div>`:'';
+  let h=cw.length?`<div class="row cw"><h3>Continue watching</h3><div class="strip">${cw.join('')}</div></div>`:'';
   h+=P.top.map(planRow).join('');
   if(P.sports){ const sp=S.live.channels.filter(c=>P.sports.ids.includes(c.genre)); h+=rowHTML('Sports', sp.slice(0,20), 'chan', `${sp.length} channels`); }
   h+=rowHTML('My channels', fav.slice(0,30), 'chan') + rowHTML('My movies & shows', S.prefs.vod_favorites.slice(0,30), 'vod');
   h+=P.rest.map(planRow).join('');
   if(P.other && P.other.length){
     const counts={}; S.live.channels.forEach(c=>counts[c.genre]=(counts[c.genre]||0)+1);
-    h+=`<div class="row"><h3>Other languages &amp; shows<small>${P.other.length} categories</small></h3><div class="strip">${P.other.map(x=>catCard((x.kind==='live'?'live:g:':'vod:')+x.id, x.title, x.kind==='live'?(counts[x.id]||0)+' channels':'Movies')).join('')}</div></div>`;
+    h+=`<div class="row"><h3>Other languages &amp; shows</h3><div class="strip">${P.other.map(x=>catCard((x.kind==='live'?'live:g:':'vod:')+x.id, x.title, x.kind==='live'?(counts[x.id]||0)+' channels':'Movies')).join('')}</div></div>`;
   }
   if(!h) h='<div class="empty" style="padding:2rem 2.6rem">No channels yet.</div>';
   const keep=document.activeElement && document.activeElement.closest && document.activeElement.closest('#rows .card');
@@ -841,7 +857,7 @@ function liveCats(){
     if(S.otherOpen.live) other.forEach(g=>items.push(['g:'+g.id,g.title,counts[g.id],'sub']));
   }
   $('#cats').innerHTML=items.map(it=>it
-    ?`<button class="cat focusable${it[3]?' '+it[3]:''}${S.cat===it[0]&&!S.query?' active':''}" data-cat="${esc(it[0])}"><span>${esc(it[1])}</span><span class="n">${it[2]}</span></button>`
+    ?`<button class="cat focusable${it[3]?' '+it[3]:''}${S.cat===it[0]&&!S.query?' active':''}" data-cat="${esc(it[0])}"><span>${esc(prettyCat(it[1]))}</span><span class="n">${it[2]}</span></button>`
     :'<div class="cat-sep"></div>').join('')+lockEntry();
 }
 function searchChannels(q){
@@ -866,7 +882,7 @@ function renderLive(){
   S.sub=null; liveCats();
   S.list=liveList(); S.shown=0;
   $('#grid').className='grid'; $('#grid').innerHTML=''; $('#content').scrollTop=0;
-  setHeading(`<b>${esc(catTitle())}</b> · ${S.list.length} channel${S.list.length===1?'':'s'}`);
+  setHeading(`<b>${esc(prettyCat(catTitle()))}</b> · ${S.list.length} channel${S.list.length===1?'':'s'}`);
   if(!S.list.length){
     $('#grid').innerHTML=`<div class="empty">${S.cat==='fav'?'No channels in My List yet.<br>Hold <b>OK</b> (or press <b>☰</b>) on any channel to add it.':'Nothing here yet.'}</div>`;
     $('#more').innerHTML=''; return;
@@ -895,11 +911,11 @@ function vodCats(){
     items.push(null, ['__other', (S.otherOpen.vod?'▾':'▸')+' Other languages & shows', other.length, 'grp']);
     if(S.otherOpen.vod) other.forEach(c=>items.push([c.id,c.title,'','sub']));
   }
-  $('#cats').innerHTML=items.map(it=>it?`<button class="cat focusable${it[3]?' '+it[3]:''}${S.vod.cat===it[0]&&!S.query?' active':''}" data-cat="${esc(it[0])}"><span>${esc(it[1])}</span><span class="n">${it[2]}</span></button>`:'<div class="cat-sep"></div>').join('')+lockEntry();
+  $('#cats').innerHTML=items.map(it=>it?`<button class="cat focusable${it[3]?' '+it[3]:''}${S.vod.cat===it[0]&&!S.query?' active':''}" data-cat="${esc(it[0])}"><span>${esc(prettyCat(it[1]))}</span><span class="n">${it[2]}</span></button>`:'<div class="cat-sep"></div>').join('')+lockEntry();
 }
 function vodHeading(){
   const V=S.vod, c=(V.cats||[]).find(c=>c.id===V.cat);
-  setHeading(`<b>${esc(c?c.title:'All')}</b> · ${V.total} title${V.total===1?'':'s'}`);
+  setHeading(`<b>${esc(c?prettyCat(c.title):'All')}</b> · ${V.total} title${V.total===1?'':'s'}`);
 }
 function renderVodFavs(){
   S.sub=null; vodCats();
