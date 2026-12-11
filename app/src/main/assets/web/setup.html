@@ -26,6 +26,9 @@ input:focus,select:focus{outline:none;border-color:var(--focus)}
 button{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);padding:.75rem 1.4rem;border-radius:.7rem;cursor:pointer}
 button.primary{background:var(--accent);color:#1a1205;border-color:var(--accent);font-weight:700}
 button:focus{outline:3px solid var(--focus);outline-offset:2px}
+label.check input{flex:none}
+h2.first{border-top:0;margin-top:1rem;padding-top:0}
+details{margin-top:1.6rem;border-top:1px solid var(--line);padding-top:1rem}summary{cursor:pointer;color:var(--muted);font-weight:600;padding:.6rem .4rem;border-radius:.6rem;list-style:none}summary::before{content:"▸ "}details[open] summary::before{content:"▾ "}summary:focus{outline:3px solid var(--accent,#ffc94d)}
 h2{font-size:1.05rem;margin:2rem 0 .2rem;padding-top:1.2rem;border-top:1px solid var(--line)}h2 small{font-weight:400;color:var(--muted)}
 p.note{color:var(--muted);margin:.3rem 0 0;line-height:1.5;font-size:.9rem}
 #status{margin-top:1.2rem;line-height:1.5;white-space:pre-wrap}
@@ -45,6 +48,16 @@ p.note{color:var(--muted);margin:.3rem 0 0;line-height:1.5;font-size:.9rem}
   </div>
 
   <form id="f" autocomplete="off">
+    <h2 class="first">Everyday</h2>
+    <label class="check"><input type="checkbox" name="single_stream" class="nav" checked> Only one stream at a time (protects a 1-screen plan)</label>
+    <label class="check"><input type="checkbox" name="allow_lan" class="nav" checked> Allow phones and laptops on this Wi-Fi to watch <small id="watchUrl"></small></label>
+    <label class="check"><input type="checkbox" name="background_server" class="nav" checked> Keep phone watching available even when Home TV isn’t open on the TV (runs quietly in the background)</label>
+    <label class="check"><input type="checkbox" name="history" class="nav" checked> Keep watch history (“Continue watching” on Home, resume where you stopped)</label>
+    <label class="check"><input type="checkbox" name="native_player" class="nav" checked> Use the Fire Stick’s built-in video player (smoother 4K, audio-language choice, built-in subtitles). Turn off if videos misbehave.</label>
+    <label>Parental PIN <small id="pinNote">(4 digits, hides adult categories until entered; leave blank to keep the current PIN)</small></label>
+    <input name="parental_pin" class="nav" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="••••">
+    <details id="adv">
+      <summary class="nav" tabindex="0">Advanced: portal, device and subtitle account</summary>
     <label>Portal URL</label>
     <input name="portal_url" class="nav" placeholder="https://your-portal.example" inputmode="url">
     <div class="row">
@@ -64,14 +77,6 @@ p.note{color:var(--muted);margin:.3rem 0 0;line-height:1.5;font-size:.9rem}
     <input name="device_id2" class="nav">
     <label>Time zone</label>
     <input name="timezone" class="nav" placeholder="America/Los_Angeles">
-    <label>Parental PIN <small id="pinNote">(4 digits, hides adult categories until entered; leave blank to keep the current PIN)</small></label>
-    <input name="parental_pin" class="nav" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="••••">
-    <label class="check"><input type="checkbox" name="single_stream" class="nav" checked> Only one stream at a time (protects a 1-screen plan)</label>
-    <label class="check"><input type="checkbox" name="allow_lan" class="nav" checked> Allow phones and laptops on this Wi-Fi to watch <small id="watchUrl"></small></label>
-    <label class="check"><input type="checkbox" name="background_server" class="nav" checked> Keep phone watching available even when Home TV isn’t open on the TV (runs quietly in the background)</label>
-    <label class="check"><input type="checkbox" name="history" class="nav" checked> Keep watch history (“Continue watching” on Home, resume where you stopped)</label>
-    <label class="check"><input type="checkbox" name="native_player" class="nav" checked> Use the Fire Stick’s built-in video player (smoother 4K, audio-language choice, built-in subtitles). Turn off if videos misbehave.</label>
-
     <h2>Subtitles from OpenSubtitles.com <small>(optional)</small></h2>
     <p class="note">With a free account at opensubtitles.com, the <b>CC</b> button can find English subtitles for movies and shows (20 a day). These details are stored only on this Fire Stick.</p>
     <div class="row">
@@ -81,6 +86,7 @@ p.note{color:var(--muted);margin:.3rem 0 0;line-height:1.5;font-size:.9rem}
     <label>API key <small id="osKeyNote">(opensubtitles.com → Profile → API consumers)</small></label>
     <input name="os_key" class="nav" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
     <label class="check"><input type="checkbox" name="os_forget" class="nav"> Remove my OpenSubtitles details from this device</label>
+    </details>
     <div class="btns">
       <button type="submit" class="primary nav" id="save">Save &amp; connect</button>
       <button type="button" class="nav" id="cont">Continue</button>
@@ -104,6 +110,8 @@ async function load(){
     if(c.pin_set) $('#pinNote').textContent='(a PIN is set; type a new one to change it, or leave blank to keep it)';
     if(isTV && c.setup_url){ $('#setupUrl').textContent=c.setup_url; $('#phoneHint').hidden=false; }
     $('#cont').hidden=!isTV || !c.configured;
+    if(!c.configured) $('#adv').open=true;
+    const ld=document.querySelector('.lead'); if(ld) ld.hidden=!!c.configured;          // first-time setup: show the portal fields
     return c;
   }catch(e){ status('Could not read settings: '+e.message,'bad'); }
 }
@@ -126,7 +134,7 @@ $('#cont').onclick=()=>location.replace('/');
 document.addEventListener('keydown',e=>{
   if(e.key!=='ArrowUp'&&e.key!=='ArrowDown') return;
   if(document.activeElement.tagName==='SELECT') return;
-  const list=[...document.querySelectorAll('.nav')].filter(x=>x.offsetParent!==null);
+  const list=[...document.querySelectorAll('.nav')].filter(x=>x.offsetParent!==null && (x.tagName==='SUMMARY' || !x.closest('details:not([open])')));
   const i=list.indexOf(document.activeElement);
   const n=list[Math.max(0,Math.min(list.length-1,(i<0?0:i+(e.key==='ArrowDown'?1:-1))))];
   if(n){ e.preventDefault(); n.focus(); n.scrollIntoView({block:'center'}); }

@@ -380,9 +380,15 @@ public class LocalServer {
                         for (int i = 0; old != null && i < old.length(); i++) { JSONObject o = old.optJSONObject(i); if (o != null && o.optBoolean("adult")) vf.put(o); }
                     } catch (JSONException ignored) { }
                 }
+                JSONArray hidden = in.optJSONArray("hidden_cats");
+                if (hidden == null && prefsFile.exists()) {     // not sent: keep the saved list
+                    try { hidden = new JSONObject(new String(readBytes(new FileInputStream(prefsFile)), "UTF-8")).optJSONArray("hidden_cats"); }
+                    catch (JSONException ignored) { }
+                }
                 JSONObject clean = new JSONObject()
                         .put("favorites", limit(in.optJSONArray("favorites"), 2000))
-                        .put("vod_favorites", vf);
+                        .put("vod_favorites", vf)
+                        .put("hidden_cats", limit(hidden == null ? new JSONArray() : hidden, 500));
                 FileOutputStream fo = new FileOutputStream(prefsFile);
                 fo.write(clean.toString().getBytes("UTF-8"));
                 fo.close();
@@ -402,6 +408,7 @@ public class LocalServer {
             }
             json(out, 200, new JSONObject()
                     .put("favorites", p.optJSONArray("favorites") != null ? p.optJSONArray("favorites") : new JSONArray())
+                    .put("hidden_cats", p.optJSONArray("hidden_cats") != null ? p.optJSONArray("hidden_cats") : new JSONArray())
                     .put("vod_favorites", p.optJSONArray("vod_favorites") == null ? new JSONArray()
                             : (locked() ? withoutAdult(p.optJSONArray("vod_favorites")) : p.optJSONArray("vod_favorites"))));
         }

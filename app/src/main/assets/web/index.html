@@ -63,7 +63,8 @@ main{position:relative;z-index:2;height:calc(100vh - 4.2rem)}
 .chip{border:1.5px solid rgba(255,255,255,.35);border-radius:.35rem;padding:.05rem .5rem;font-size:.75rem;font-weight:700;letter-spacing:.03em;color:#eef1f5;white-space:nowrap}
 .chip.q{background:var(--accent);border-color:var(--accent);color:#14100a}
 .chip.l{background:rgba(255,255,255,.14);border-color:transparent}
-.hDesc{font-size:.95rem;line-height:1.5;padding-bottom:.15em;color:#c9d0d9;margin:0 0 1rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:1.4em}
+.hDesc{font-size:.95rem;line-height:1.5;padding-bottom:.15em;color:#c9d0d9;margin:0 0 1rem;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;min-height:1.4em}
+#clock{display:none!important}   /* the Fire Stick shows the time already */
 .hBtns{display:flex;gap:.7rem}
 .hbtn{border:0;border-radius:.6rem;padding:.65rem 1.4rem;font-weight:700;background:rgba(255,255,255,.16);cursor:pointer}
 .hbtn.pr{background:#fff;color:#0b0d12}
@@ -181,6 +182,9 @@ aside::-webkit-scrollbar{display:none}
 .vbar .prog:after{content:"";position:absolute;left:0;right:0;top:-12px;bottom:-12px}
 #seekFx{position:absolute;top:50%;transform:translateY(-50%);font-size:1.4rem;font-weight:800;background:rgba(0,0,0,.55);padding:.7rem 1.1rem;border-radius:2rem;opacity:0;transition:opacity .25s;pointer-events:none}
 #seekFx.on{opacity:1}
+#avPanel{position:absolute;right:2.6rem;bottom:7.5rem;z-index:5;display:flex;flex-direction:column;gap:.55rem;min-width:22rem;background:rgba(15,18,26,.95);border:1px solid rgba(255,255,255,.14);border-radius:1rem;padding:1rem;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#avPanel[hidden]{display:none}#avPanel .avT{color:var(--muted);font-size:.9rem;margin:0 .2rem .2rem}
+#avPanel .btn{justify-content:flex-start;text-align:left}#avPanel .avRow{display:flex;gap:.55rem}#avPanel .avRow .btn{flex:1;justify-content:center}
 #nextUp{position:absolute;right:2.6rem;bottom:2.6rem;z-index:4;display:flex;align-items:center;gap:.8rem;background:rgba(15,18,26,.92);border:1px solid rgba(255,255,255,.14);border-radius:1rem;padding:1rem 1.1rem 1rem 1.4rem;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 #nextUp .nuText{display:flex;flex-direction:column;margin-right:.6rem;max-width:22rem}
 #nextUp small{color:var(--muted)}#nextUp b{font-size:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -337,17 +341,20 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
       <button class="btn pbtn vod-only" id="ppBtn">⏸ Pause</button>
       <button class="btn pbtn vod-only" id="fwBtn">30s ⏩</button>
       <button class="btn pbtn vod-only" id="soBtn" hidden>⏮ Start over</button>
-      <button class="btn pbtn" id="closeBtn">✕ Close</button>
+      <button class="btn pbtn" id="closeBtn" style="display:none">✕ Close</button>
       <button class="btn pbtn live-only" id="prevBtn">▲ Previous</button>
       <button class="btn pbtn live-only" id="nextBtn">▼ Next</button>
       <button class="btn pbtn live-only" id="lastBtn" hidden>↩ Last channel</button>
       <button class="btn pbtn" id="favBtn">☆ My List</button>
-      <button class="btn pbtn" id="audBtn" hidden>🔊 Audio</button>
-      <button class="btn pbtn" id="ccBtn" hidden>CC Off</button>
-      <button class="btn pbtn" id="syncM" hidden title="Show subtitles earlier">⇠ Sync −0.5s</button>
-      <button class="btn pbtn" id="syncP" hidden title="Show subtitles later">Sync +0.5s ⇢</button>
+      <button class="btn pbtn" id="avBtn" hidden>💬 Audio &amp; Subtitles</button>
     </div>
-    <div class="hint vod-only">OK: play / pause · ◀ back 10 s · ▶ forward 30 s · ▼ for buttons</div>
+  </div>
+  <div id="avPanel" hidden>
+    <div class="avT">Audio &amp; Subtitles</div>
+    <button class="btn pbtn focusable" id="audBtn" hidden>Audio</button>
+    <button class="btn pbtn focusable" id="ccBtn" hidden>Subtitles: Off</button>
+    <div class="avRow"><button class="btn pbtn focusable" id="syncM" hidden title="Show subtitles earlier">⇠ Earlier</button><button class="btn pbtn focusable" id="syncP" hidden title="Show subtitles later">Later ⇢</button></div>
+    <button class="btn pbtn focusable" id="avDone">Done</button>
   </div>
   <div id="nextUp" hidden><div class="nuText"><small>Up next</small><b id="nuTitle"></b></div><button class="btn pbtn focusable" id="nuGo">▶ Play now</button><button class="btn pbtn focusable" id="nuCancel">Cancel</button></div>
 </div>
@@ -359,6 +366,7 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
   <div class="mi-sep"></div>
   <button class="mi focusable" id="miHist">🕘 Watch history<small id="miHistState"></small></button>
   <button class="mi focusable" id="miClear">🧹 Clear watch history<small></small></button>
+  <button class="mi focusable" id="miHidden">🙈 Hidden categories<small id="miHiddenState"></small></button>
   <div class="mi-sep"></div>
   <button class="mi focusable" id="miUpdate">⬆ Check for updates<small id="miUpdState"></small></button>
   <button class="mi focusable" id="miSetup">⚙ Settings<small>portal, subtitles, phones</small></button>
@@ -423,7 +431,7 @@ function chipsHTML(p, extra){
 
 const S = {
   view:'home', live:null, byId:new Map(), cat:'all', query:'', list:[], shown:0,
-  prefs:{favorites:[], vod_favorites:[]},
+  prefs:{favorites:[], vod_favorites:[], hidden_cats:[]},
   vod:{cats:null, cat:'*', page:1, pages:1, total:0, items:[]},
   cur:null, needTap:false, sub:null, vodById:new Map(), epg:new Map(), heroItem:null,
   hist:{enabled:true, items:[]}, cfg:{}, sfilter:'all', sres:null, otherOpen:{live:false, vod:false}
@@ -649,6 +657,22 @@ function prettyCat(t){
   if(t!==t.toUpperCase()) return t;
   return t.toLowerCase().replace(/[a-z0-9]+/g,w=>KEEP_UP.test(w)?w.toUpperCase():w.charAt(0).toUpperCase()+w.slice(1));
 }
+/* categories the family has hidden (hold OK on a category); kept on the Fire Stick, shared with phones */
+const isHid=k=>S.prefs.hidden_cats.includes(k);
+function catKeyOf(el){
+  const id=el && el.dataset && el.dataset.cat; if(!id || ['fav','all','*','__lock','__other'].includes(id)) return '';
+  return S.view==='live' ? (id.startsWith('g:')?'live:'+id.slice(2):'') : 'vod:'+id;
+}
+function hideCat(el){
+  const k=catKeyOf(el); if(!k) return false;
+  const name=el.querySelector('span')?el.querySelector('span').textContent:'';
+  const next=el.nextElementSibling&&el.nextElementSibling.classList.contains('cat')?el.nextElementSibling.dataset.cat:(el.previousElementSibling&&el.previousElementSibling.dataset?el.previousElementSibling.dataset.cat:'');
+  S.prefs.hidden_cats.push(k); savePrefs(); S.homePlan=null;
+  if(S.view==='live'){ if(S.cat===el.dataset.cat) S.cat='all'; renderLive(); } else { if(S.vod.cat===el.dataset.cat){ S.vod.cat='*'; S.vod.items=[]; loadVod(true); } vodCats(); }
+  const nb=next && $(`#cats .cat[data-cat="${CSS.escape(next)}"]`); (nb||$('#cats .cat')).focus();
+  toast(`Hidden “${name}” · ⚙ Menu → Hidden categories to bring it back`);
+  return true;
+}
 function catCard(go, title, n){ return `<button class="card catc focusable" data-gocat="${esc(go)}" style="--h:${hueOf(title)}"><div class="tile">${esc(prettyCat(title))}${n?`<small>${esc(n)}</small>`:''}<i class="sheen"></i></div></button>`; }
 function goCat(go){
   const [kind, id]=[go.slice(0,go.indexOf(':')), go.slice(go.indexOf(':')+1)];
@@ -664,9 +688,9 @@ S.homePlan=null; S.homeData=new Map(); S.seriesCats=null;
 function buildHomePlan(){
   const used=new Set(), plan={top:[], sports:null, rest:[]};
   const L=S.live, counts={}; L.channels.forEach(c=>counts[c.genre]=(counts[c.genre]||0)+1);
-  const liveG=L.genres.filter(g=>counts[g.id]).map(g=>({kind:'live', id:g.id, title:g.title}));
-  const vodC=(S.vod.cats||[]).filter(c=>c.id!=='*').map(c=>({kind:'vod', module:'vod', id:c.id, title:c.title}));
-  const serC=(S.seriesCats||[]).filter(c=>c.id!=='*').map(c=>({kind:'vod', module:'series', id:c.id, title:c.title}));
+  const liveG=L.genres.filter(g=>counts[g.id] && !isHid('live:'+g.id)).map(g=>({kind:'live', id:g.id, title:g.title}));
+  const vodC=(S.vod.cats||[]).filter(c=>c.id!=='*' && !isHid('vod:'+c.id)).map(c=>({kind:'vod', module:'vod', id:c.id, title:c.title}));
+  const serC=(S.seriesCats||[]).filter(c=>c.id!=='*' && !isHid('series:'+c.id) && !isHid('vod:'+c.id)).map(c=>({kind:'vod', module:'series', id:c.id, title:c.title}));
   const key=x=>x.kind+':'+(x.module||'')+':'+x.id;
   const pick=(re, pools)=>{ for(const pool of pools) for(const x of pool) if(!used.has(key(x)) && re.test(x.title)){ used.add(key(x)); return x; } return null; };
   for(const pr of HOME_PRIORITY){
@@ -858,7 +882,7 @@ function catTitle(){
 function liveCats(){
   const L=S.live, counts={};
   L.channels.forEach(c=>counts[c.genre]=(counts[c.genre]||0)+1);
-  const gs=L.genres.filter(g=>counts[g.id]), main=gs.filter(g=>!isOtherLang(g.title)), other=gs.filter(g=>isOtherLang(g.title));
+  const gs=L.genres.filter(g=>counts[g.id] && !isHid('live:'+g.id)), main=gs.filter(g=>!isOtherLang(g.title)), other=gs.filter(g=>isOtherLang(g.title));
   const items=[
     ['fav','★ My channels',S.prefs.favorites.filter(id=>S.byId.has(id)).length],
     ['all','All channels',L.channels.length], null,
@@ -887,7 +911,7 @@ function searchChannels(q){
 }
 function liveList(){
   if(S.cat==='fav') return S.prefs.favorites.map(id=>S.byId.get(id)).filter(Boolean);
-  if(S.cat==='all') return S.live.channels;
+  if(S.cat==='all') return S.prefs.hidden_cats.length ? S.live.channels.filter(c=>!isHid('live:'+c.genre)) : S.live.channels;
   const g=S.cat.slice(2); return S.live.channels.filter(c=>c.genre===g);
 }
 function renderLive(){
@@ -917,7 +941,7 @@ async function initVod(){
   loadVod(true);
 }
 function vodCats(){
-  const cs=(S.vod.cats||[]).filter(c=>c.id!=='*'), main=cs.filter(c=>!isOtherLang(c.title)), other=cs.filter(c=>isOtherLang(c.title));
+  const cs=(S.vod.cats||[]).filter(c=>c.id!=='*' && !isHid('vod:'+c.id)), main=cs.filter(c=>!isOtherLang(c.title)), other=cs.filter(c=>isOtherLang(c.title));
   const items=[['fav','★ My movies & shows',S.prefs.vod_favorites.length],null,['*','All',''],...main.map(c=>[c.id,c.title,''])];
   if(other.length){
     items.push(null, ['__other', (S.otherOpen.vod?'▾':'▸')+' Other languages & shows', other.length, 'grp']);
@@ -1081,7 +1105,7 @@ async function onEnded(){
 }
 function hideNextUp(){ clearTimeout(nuT); $('#nextUp').hidden=true; S.nextUp=null; }
 $('#nuGo').onclick=()=>{ const n=S.nextUp; hideNextUp(); if(n) n.go(); };
-$('#nuCancel').onclick=()=>{ hideNextUp(); showOSD(true); $('#closeBtn').focus(); };
+$('#nuCancel').onclick=()=>{ hideNextUp(); showOSD(true); $('#ppBtn').focus(); };
 
 /* ---------- My List ---------- */
 function renderMyList(){
@@ -1141,12 +1165,11 @@ function drawSearch(){
   if(f==='all'||f==='shows') parts.push([shows.length, sec('Shows &amp; series', loading?'':shows.length, loading?wait:shows.length?shows.map(vodCard).join(''):'<div class="empty small">No shows match.</div>')]);
   if(f==='all'||f==='live') parts.push([chans.length, sec('Live channels', chans.length, chans.length?chans.slice(0,60).map(chanCard).join(''):'<div class="empty small">No channels match.</div>')]);
   let shown=parts;
-  if(f==='all' && !loading){ shown=parts.filter(p=>p[0]>0); if(!shown.length && !R.other.length) shown=[[0,'<div class="empty">Nothing matches “'+esc(R.q)+'”.</div>']]; }   // "All" only shows groups that found something
+  if(f==='all' && !loading){ shown=parts.filter(p=>p[0]>0); if(!shown.length) shown=[[0,'<div class="empty">Nothing matches “'+esc(R.q)+'”.</div>']]; }   // "All" only shows groups that found something
   let h=shown.map(p=>p[1]).join('');
   if(R.short) h='<div class="empty small">Type at least 3 letters to search movies and shows.</div>'+h;
   if(R.err) h=`<div class="empty small">${esc(R.err)}</div>`+h;
   if(!loading && !best.length && !R.err && !R.short && f!=='live') h+=`<div class="empty small">${R.note?'Searched '+esc(R.note)+'. ':''}Tip: try one distinctive word.</div>`;
-  if((f==='all'||f==='movies'||f==='shows') && R.other.length) h+=sec('Other matches <small style="font-weight:400">(word found in the description or cast)</small>', R.other.length, R.other.map(vodCard).join(''));
   $('#grid').innerHTML=h;
   S.list=chans;
 }
@@ -1208,7 +1231,7 @@ function nativeTracks(){
   const A=nat.tracks.audio||[];
   $('#audBtn').hidden=A.length<2;
   const cur=A.find(t=>t.sel)||A[0];
-  if(cur) $('#audBtn').textContent='🔊 '+langName(cur,A.indexOf(cur)+1)+(cur.ch>2?' '+(cur.ch===6?'5.1':cur.ch+'ch'):'');
+  if(cur) $('#audBtn').textContent='Audio: '+langName(cur,A.indexOf(cur)+1)+(cur.ch>2?' '+(cur.ch===6?'5.1':cur.ch+'ch'):'');
   // subtitles built into the video file join the CC list
   if(!S.ccOpts) return;
   const had=new Set(S.ccOpts.filter(o=>o.t==='ntext').map(o=>o.g+':'+o.i));
@@ -1260,7 +1283,7 @@ function openPlayer(){
   showOSD();
 }
 function closePlayer(){
-  histProgress(true); hideNextUp();
+  histProgress(true); hideNextUp(); $('#avPanel').hidden=true;
   playToken++; stopVideo(); $('#player').hidden=true; $('#player').classList.remove('loading'); S.cur=null;
   if(S.view==='live' && S.live && !S.query) liveCats();
   if(S.view==='home') renderHome();
@@ -1334,7 +1357,7 @@ function setupSubs(list){
   [...video.textTracks].forEach(t=>t.mode='disabled');
   $('#ccBtn').hidden=S.ccOpts.length<2; ccLabel(); syncBtns();
 }
-function ccLabel(){ const o=S.ccOpts&&S.ccOpts[S.ccIdx]; $('#ccBtn').textContent=!o||o.t==='off'?'CC Off':(o.t==='track'||o.t==='ntext')?'CC: '+o.label:`CC: English (online ${o.n+1})`; }
+function ccLabel(){ const o=S.ccOpts&&S.ccOpts[S.ccIdx]; $('#ccBtn').textContent=!o||o.t==='off'?'Subtitles: Off':(o.t==='track'||o.t==='ntext')?'Subtitles: '+o.label:`Subtitles: English (online ${o.n+1})`; }
 function syncBtns(){ const o=S.ccOpts&&S.ccOpts[S.ccIdx], on=!!o&&o.t!=='off'&&o.t!=='ntext'; $('#syncM').hidden=!on; $('#syncP').hidden=!on; }
 function showTrack(tt){ [...video.textTracks].forEach(t=>t.mode=t===tt?'showing':'disabled'); }
 function applyOffset(o){
@@ -1351,7 +1374,7 @@ async function ccSelect(idx){
   if(o.t==='ntext'){ showTrack(null); if(nat.on){ nat.cues=''; NP.selectText(o.g,o.i); } renderSubs(); return; }
   if(!o.el){
     const cur=S.cur;
-    $('#ccBtn').textContent='CC: searching…';
+    $('#ccBtn').textContent='Subtitles: searching…';
     try{
       if(!cur.osRes) cur.osRes=(await api('/api/subs/search?'+new URLSearchParams({title:cur.os.title, year:cur.os.year||'', season:cur.os.season||0, episode:cur.os.episode||0, lang:'en'}))).items||[];
     }catch(e){ if(S.cur===cur){ toast(e.message); S.ccOpts=S.ccOpts.filter(x=>x.t!=='os'); $('#ccBtn').hidden=S.ccOpts.length<2; ccSelect(0); } return; }
@@ -1384,6 +1407,14 @@ function nudgeSubs(d){
   S.ccOpts.forEach(o=>{ if(o.el && !nat.on) applyOffset(o); }); renderSubs();
   toast('Subtitle timing '+(S.subOffset>0?'+':'')+S.subOffset.toFixed(1)+' s'); showOSD();
 }
+/* one "Audio & Subtitles" button opens a small panel with the audio language, subtitles and timing */
+function updAvBtn(){ $('#avBtn').hidden=$('#ccBtn').hidden && $('#audBtn').hidden; if($('#avBtn').hidden) closeAv(false); }
+new MutationObserver(updAvBtn).observe($('#ccBtn'),{attributes:true,attributeFilter:['hidden']});
+new MutationObserver(updAvBtn).observe($('#audBtn'),{attributes:true,attributeFilter:['hidden']});
+function openAv(){ $('#avPanel').hidden=false; showOSD(true); const f=[...$('#avPanel').querySelectorAll('.btn')].find(b=>!b.hidden); if(f) f.focus(); }
+function closeAv(refocus){ if($('#avPanel').hidden) return; $('#avPanel').hidden=true; if(refocus!==false && !$('#avBtn').hidden) $('#avBtn').focus(); showOSD(); }
+$('#avBtn').onclick=()=>openAv();
+$('#avDone').onclick=()=>closeAv();
 $('#syncM').onclick=()=>nudgeSubs(-0.5);
 $('#syncP').onclick=()=>nudgeSubs(0.5);
 
@@ -1464,7 +1495,7 @@ async function loadEPG(c){
 function hideOSD(){ $('#osd').classList.add('hide'); $('#topbar').classList.add('hide'); $('#player').classList.add('osd-hidden'); }
 function showOSD(stay){
   $('#osd').classList.remove('hide'); $('#topbar').classList.remove('hide'); $('#player').classList.remove('osd-hidden'); clearTimeout(osdT);
-  if(!stay) osdT=setTimeout(()=>{ if(!$('#osd-msg').textContent && !(S.cur && S.cur.kind==='vod' && V.paused)) hideOSD(); },4000);
+  if(!stay) osdT=setTimeout(()=>{ if(!$('#osd-msg').textContent && $('#avPanel').hidden && !(S.cur && S.cur.kind==='vod' && V.paused)) hideOSD(); },4000);
 }
 $('#closeBtn').onclick=closePlayer;
 $('#xBtn').onclick=closePlayer;
@@ -1585,6 +1616,7 @@ function favCard(c){
 function hometvBack(){
   if(!$('#pinPanel').hidden){ closePin(); return true; }
   if(!$('#themePanel').hidden){ applyTheme(getTheme()); closeThemes(); return true; }
+  if(!$('#player').hidden && !$('#avPanel').hidden){ closeAv(); return true; }
   if(!$('#player').hidden){ closePlayer(); return true; }
   if(!$('#menuPanel').hidden){ closeMenu(); return true; }
   if(!$('#cardSheet').hidden){ closeCardSheet(); return true; }
@@ -1604,6 +1636,7 @@ function hometvMenu(){
   if(!$('#player').hidden){ $('#favBtn').click(); return true; }
   const c=document.activeElement && document.activeElement.closest && document.activeElement.closest('.card');
   if(c) return favCard(c);
+  if(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('cat') && catKeyOf(document.activeElement)) return hideCat(document.activeElement);
   if(document.activeElement && document.activeElement.closest && document.activeElement.closest('.hBtns')){ $('#hFav').click(); return true; }
   return false;
 }
@@ -1619,6 +1652,16 @@ document.addEventListener('keydown',e=>{
   if(!$('#pinPanel').hidden && k==='Backspace'){ e.preventDefault(); $('#pinPanel .key[data-k="del"]').click(); return; }
   if(isBack(e) || (k==='Backspace' && !inInput)){ e.preventDefault(); hometvBack(); return; }
   if(isFavKey(e) && !inInput){ e.preventDefault(); hometvMenu(); return; }
+  if(!$('#player').hidden && !$('#avPanel').hidden && (DIRS[k]||k==='Enter'||k===' ')){
+    e.preventDefault(); showOSD(true);
+    if(k==='ArrowUp'||k==='ArrowDown'){                  // straight down/up the list, row by row
+      const L=[...$('#avPanel').querySelectorAll('.btn')].filter(x=>!x.hidden), a=document.activeElement, ar=a.getBoundingClientRect();
+      const t=k==='ArrowDown' ? L.find(x=>x.getBoundingClientRect().top>ar.bottom-2) : L.filter(x=>x.getBoundingClientRect().bottom<ar.top+2).pop();
+      if(t) t.focus();
+    } else if(DIRS[k]) move(DIRS[k], $('#avPanel'));
+    else { const f=document.activeElement; if(f && f.closest && f.closest('#avPanel')) f.click(); }
+    return;
+  }
   if(!$('#player').hidden && !$('#nextUp').hidden && (DIRS[k]||k==='Enter'||k===' ')){
     e.preventDefault();
     if(k==='ArrowLeft'||k==='ArrowRight') move(DIRS[k], $('#nextUp'));
@@ -1658,6 +1701,12 @@ document.addEventListener('keydown',e=>{
     if(c && (c.dataset.id || c.dataset.vk)){
       e.preventDefault();
       if(!hold.el){ hold.el=c; hold.done=false; hold.t=setTimeout(()=>{ hold.done=true; favCard(c); }, 650); }
+      return;
+    }
+    const ct=document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('cat') && catKeyOf(document.activeElement) ? document.activeElement : null;
+    if(ct){
+      e.preventDefault();
+      if(!hold.el){ hold.el=ct; hold.done=false; hold.t=setTimeout(()=>{ hold.done=true; hideCat(ct); }, 650); }
       return;
     }
   }
@@ -1733,6 +1782,7 @@ function menuLabels(){
   $('#miThemeName').textContent=(THEME_META[getTheme()]||[''])[0];
   $('#miLockState').textContent=!S.parental.pin_set?'set a PIN in Settings':S.parental.locked?'On · press to unlock':'Unlocked · press to lock';
   $('#miHistState').textContent=S.hist.enabled?'On':'Off';
+  const nh=S.prefs.hidden_cats.length; $('#miHiddenState').textContent=nh?nh+' hidden · press to show all':'none · hold OK on a category to hide it';
   $('#miUpdState').textContent=S.upd&&S.upd.available?'new version ready':(S.upd&&S.upd.current_name?'version '+S.upd.current_name:'');
   $('#miUpdate').classList.toggle('hot', !!(S.upd&&S.upd.available));
   $('#miUpdate').hidden=!!(S.upd && S.upd.can_install===false);
@@ -1747,6 +1797,12 @@ $('#miHist').onclick=async()=>{ await histPost({action:'enable', on:!S.hist.enab
 $('#miClear').onclick=async()=>{ await histPost({action:'clear'}); toast('Watch history cleared'); if(S.view==='home') renderHome(); closeMenu(); };
 $('#miUpdate').onclick=async()=>{ $('#miUpdState').textContent='checking…'; await checkUpdate(true); menuLabels(); if(S.upd && S.upd.available){ closeMenu(); showUpdBar(); $('#updGo').focus(); } else toast(S.upd&&S.upd.error?S.upd.error:'You have the latest version'+(S.upd&&S.upd.current_name?' ('+S.upd.current_name+')':'')); };
 $('#miSetup').onclick=()=>{ location.href='/setup'; };
+$('#miHidden').onclick=()=>{
+  const n=S.prefs.hidden_cats.length; if(!n){ toast('Hold OK on a category in Live TV or Movies & Shows to hide it'); return; }
+  S.prefs.hidden_cats=[]; savePrefs(); S.homePlan=null;
+  toast(`Showing ${n} hidden categor${n===1?'y':'ies'} again`); menuLabels();
+  if(S.view==='home') renderHome(); else if(S.view==='live') renderLive(); else if(S.view==='vod') vodCats();
+};
 
 /* ---------- in-app updates (only offered on the TV itself) ---------- */
 async function checkUpdate(force){ try{ S.upd=await api('/api/update'+(force?'?force=1':'')); }catch(e){ S.upd={available:false, error:e.message}; } return S.upd; }
@@ -1766,7 +1822,7 @@ $('#updGo').onclick=async()=>{
 (async()=>{
   try{ const c=await api('/api/config'); S.cfg=c; if(!c.configured){ location.replace('/setup'); return; } }catch(e){}
   await refreshParental();
-  try{ const p=await api('/api/prefs'); for(const k of ['favorites','vod_favorites']) if(Array.isArray(p[k])) S.prefs[k]=p[k]; }catch(e){}
+  try{ const p=await api('/api/prefs'); for(const k of ['favorites','vod_favorites','hidden_cats']) if(Array.isArray(p[k])) S.prefs[k]=p[k]; }catch(e){}
   await loadHistory();
   await loadLive();
   focusFirst('#rows .card');

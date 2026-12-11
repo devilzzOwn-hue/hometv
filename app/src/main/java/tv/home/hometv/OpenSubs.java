@@ -28,7 +28,7 @@ public class OpenSubs {
     }
 
     private static final String API = System.getProperty("hometv.os.api", "https://api.opensubtitles.com/api/v1");   // overridable only for local tests
-    private static final String UA = "HomeTV v3.7";
+    private static final String UA = "HomeTV v3.8";
 
     private final Config cfg;
     private final File cacheDir;
