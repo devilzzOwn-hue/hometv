@@ -412,7 +412,9 @@ public class LocalServer {
             JSONObject in;
             try { in = new JSONObject(new String(r.body, "UTF-8")); } catch (JSONException e) { error(out, 400, "Bad request"); return; }
             String action = in.optString("action");
-            if ("add".equals(action) && cfg.historyOn() && in.optJSONObject("item") != null) history.add(in.getJSONObject("item"));
+            JSONObject item = in.optJSONObject("item");
+            boolean adultItem = item != null && (item.optBoolean("adult") || (item.optJSONObject("v") != null && item.optJSONObject("v").optBoolean("adult")));
+            if ("add".equals(action) && cfg.historyOn() && item != null && !adultItem) history.add(item);   // adult titles are never kept
             else if ("progress".equals(action) && cfg.historyOn()) history.progress(in.optString("key"), in.optDouble("pos", 0), in.optDouble("dur", 0));
             else if ("remove".equals(action)) history.remove(in.optString("key"));
             else if ("clear".equals(action)) history.clear();
@@ -423,7 +425,7 @@ public class LocalServer {
             }
         }
         boolean on = cfg.historyOn();
-        json(out, 200, new JSONObject().put("enabled", on).put("items", on ? history.list(locked()) : new JSONArray()));
+        json(out, 200, new JSONObject().put("enabled", on).put("items", on ? history.list(true) : new JSONArray()));   // never show adult titles, locked or not
     }
 
     private void parental(Req r, OutputStream out) throws IOException, JSONException {

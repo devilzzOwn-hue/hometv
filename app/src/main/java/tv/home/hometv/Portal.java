@@ -492,7 +492,8 @@ public class Portal {
                     .put("rating", "null".equals(rating) ? "" : rating)
                     .put("desc", v.optString("description", ""))
                     .put("poster", abs(poster, false))
-                    .put("cmd", v.optString("cmd", "")).put("series", series));
+                    .put("cmd", v.optString("cmd", "")).put("series", series)
+                    .put("category_id", v.optString("category_id", "")));
         }
         return items;
     }

@@ -68,7 +68,7 @@ public class History {
         JSONArray a = load();
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
-            if (o == null || (hideAdult && o.optBoolean("adult"))) continue;
+            if (o == null || (hideAdult && (o.optBoolean("adult") || (o.optJSONObject("v") != null && o.optJSONObject("v").optBoolean("adult"))))) continue;
             out.put(o);
         }
         return out;

@@ -461,12 +461,12 @@ async function loadHistory(){ try{ S.hist=await api('/api/history'); }catch(e){}
 const histGet=key=>S.hist.items.find(h=>h.key===key);
 const minV=v=>({id:v.id, kind:v.kind||'vod', is_series:!!v.is_series, adult:!!v.adult, name:v.name, year:v.year, rating:v.rating, poster:v.poster, cmd:v.cmd, series:v.series||[], desc:String(v.desc||'').slice(0,300)});
 function addRecent(id){
-  const c=S.byId.get(id); if(!c || !S.hist.enabled) return;
+  const c=S.byId.get(id); if(!c || !S.hist.enabled || c.adult) return;
   histPost({action:'add', item:{key:'live:'+id, kind:'live', id, name:c.name, adult:!!c.adult}});
 }
 /* key + resume info for the movie / episode that's starting */
 function histStart(cur){
-  if(!S.hist.enabled) return;
+  if(!S.hist.enabled || !cur.v || cur.v.adult || !visibleVod(cur.v)) return;
   const old=histGet(cur.key), same=!!old && (old.epid||'')===(cur.epid||'');
   cur.resumeAt=same && old.pos>30 && !(old.dur && old.pos>old.dur*0.95) ? old.pos : 0;
   const item={key:cur.key, kind:cur.ep?'episode':'movie', v:minV(cur.v), adult:!!cur.v.adult, epid:cur.epid||'', label:cur.epLabel||''};
@@ -476,7 +476,7 @@ function histStart(cur){
 }
 let lastSave=0;
 function histProgress(force){
-  const c=S.cur; if(!c || c.kind!=='vod' || !S.hist.enabled) return;
+  const c=S.cur; if(!c || c.kind!=='vod' || !S.hist.enabled || !c.v || c.v.adult || !visibleVod(c.v)) return;
   const t=V.currentTime, d=V.duration;
   if(!(t>5) || !isFinite(d)) return;
   if(!force && Date.now()-lastSave<15000) return;
@@ -484,8 +484,9 @@ function histProgress(force){
   histPost({action:'progress', key:c.key, pos:t, dur:d});
 }
 function histCard(h){
-  if(h.kind==='live'){ const c=S.byId.get(h.id); return c?chanCard(c):''; }
-  const v=h.v; if(!v) return '';
+  if(h.adult) return '';
+  if(h.kind==='live'){ const c=S.byId.get(h.id); return c && !c.adult ? chanCard(c) : ''; }
+  const v=h.v; if(!v || v.adult || !visibleVod(v)) return '';
   S.vodById.set(vkey(v),v);
   const p=parseTitle(v.name), pct=h.dur>0?Math.max(3,Math.min(100,h.pos/h.dur*100)):0;
   const left=h.dur>0&&h.pos>0?Math.max(1,Math.round((h.dur-h.pos)/60)):0;
@@ -624,6 +625,16 @@ const OWN_RE=/hindi|english|bollywood|hollywood|\busa?\b|\buk\b|united states|br
 const OTHER_RE=/\b(tamil|telugu|malayalam|kannada|bengali|bangla|marathi|gujarati|punjabi|odia|oriya|bhojpuri|assamese|sindhi|pashto|sinhala|nepali|arabic|arab|french|france|spanish|espa[nñ]ol|latino|latin|mexic\w*|german|deutsch|italian|italia|portug\w*|brazil\w*|turk\w*|persian|farsi|iran\w*|afghan\w*|kurd\w*|russian|polish|polska|romanian|greek|albanian|balkan|ex-?yu|serbian|croatian|bosnian|macedonian|bulgarian|dutch|netherlands|belgi\w*|swedish|norwegian|danish|finnish|nordic|scandinavi\w*|chinese|mandarin|cantonese|japanese|anime|filipino|pinoy|philippin\w*|thai|vietnam\w*|indonesia\w*|malay\w*|african|africa|somali|amharic|ethiopi\w*|nigeria\w*|caribbean|hebrew|israel\w*|armenian|hungar\w*|czech|ukrain\w*|slovak|lithuan\w*|latvi\w*|eston\w*|bangladesh\w*|sri lanka\w*|nepal)\b|^\s*(ar|fr|de|it|es|pt|tr|nl|pl|ro|gr|al|ru|se|no|dk|fi|af|ir|br|mx|cn|jp|ph|th|vn|id|my|lk|np|bd|exyu|latam)\s*[|:\-–]/i;
 const REGIONAL_RE=/tamil|telugu|telgu|malayalam|kannada|marathi|bengali|bangla|gujarati|gujrati|punjabi|panjabi|bhojpuri|assamese|haryanvi|rajasthani|oriya|odia|konkani|nepali|sinhala|sindhi|pashto|kashmiri|tulu\b|south\s*indian|^\s*(tam|tel|mal|kan|mar|ben|guj|pun|pnj|ori|bho|ta|te|ml|kn|mr|bn|gu|pa|or)\s*[|:\-–]/i;
 const HINDI_EN_RE=/hindi|english|bollywood|hollywood/i;
+/* Categories not wanted at all (Pakistani): left out of Home, Live TV, Movies & Shows and search */
+const HIDE_RE=PK_RE;
+S.hiddenCats=new Set();
+function dropHidden(L){
+  const bad=new Set(L.genres.filter(g=>HIDE_RE.test(g.title)).map(g=>g.id));
+  L.genres=L.genres.filter(g=>!bad.has(g.id)); L.channels=L.channels.filter(c=>!bad.has(c.genre));
+  return L;
+}
+function hiddenVodCats(a,b){ [...(a||[]),...(b||[])].forEach(c=>{ if(HIDE_RE.test(c.title)) S.hiddenCats.add(String(c.id)); }); }
+const visibleVod=v=>!(v.category_id && S.hiddenCats.has(String(v.category_id))) && !HIDE_RE.test(String(v.name||''));
 function isOtherLang(title){
   const t=String(title||'');
   if(SPORTS_RE.test(t)||KIDS_RE.test(t)||PK_RE.test(t)||KR_RE.test(t)) return false;
@@ -667,7 +678,7 @@ function buildHomePlan(){
   if(sportsG.length){ sportsG.forEach(g=>used.add(key(g))); plan.sports={kind:'sports', ids:sportsG.map(g=>g.id)}; }
   /* Kids, Pakistani and Korean get their own rows; other languages become one row of category tiles */
   const own=[];
-  for(const re of [KIDS_RE, PK_RE, KR_RE]){ const x=pick(re,[serC,vodC,liveG]); if(x) own.push(x); }
+  for(const re of [KIDS_RE, KR_RE]){ const x=pick(re,[serC,vodC,liveG]); if(x) own.push(x); }
   plan.other=[...liveG, ...vodC].filter(x=>!used.has(key(x)) && isOtherLang(x.title));
   plan.other.forEach(x=>used.add(key(x)));
   plan.rest=own;            // everything else is one press away under Live TV and Movies & Shows
@@ -726,7 +737,8 @@ async function loadHomeVod(){
     const [v, se]=await Promise.all([
       S.vod.cats?Promise.resolve({categories:S.vod.cats}):api('/api/vod/categories?module=vod').catch(()=>({categories:[]})),
       api('/api/vod/categories?module=series').catch(()=>({categories:[]}))]);
-    S.vod.cats=v.categories; S.seriesCats=se.categories;
+    S.vod.cats=v.categories.filter(c=>!HIDE_RE.test(c.title)); S.seriesCats=se.categories.filter(c=>!HIDE_RE.test(c.title));
+    hiddenVodCats(v.categories, se.categories);
     S.homePlan=null;
     if(S.view==='home') renderHome();
   }catch(e){}
@@ -830,7 +842,7 @@ function focusFirst(sel){ const el=document.querySelector(sel); if(el) el.focus(
 async function loadLive(refresh){
   if(S.view!=='home'){ setHeading('Loading channels…'); $('#grid').innerHTML=''; }
   try{
-    S.live=await api('/api/live'+(refresh?'?refresh=1':''));
+    S.live=dropHidden(await api('/api/live'+(refresh?'?refresh=1':'')));
     S.live.channels.forEach(c=>c._n=norm(c.name));
     S.byId=new Map(S.live.channels.map(c=>[c.id,c]));
     if(S.view==='live') renderLive(); else if(S.view==='home') renderHome();
@@ -900,7 +912,7 @@ function moreLive(){
 let vodToken=0;
 async function initVod(){
   setHeading('Loading…'); $('#grid').innerHTML=''; $('#more').innerHTML='';
-  try{ S.vod.cats=(await api('/api/vod/categories')).categories; }
+  try{ const all=(await api('/api/vod/categories')).categories; hiddenVodCats(all, []); S.vod.cats=all.filter(c=>!HIDE_RE.test(c.title)); }
   catch(e){ return showError(e.message, initVod); }
   loadVod(true);
 }
@@ -1101,7 +1113,8 @@ async function renderSearch(){
     const d=await api('/api/search?q='+encodeURIComponent(q), ctl?{signal:ctl.signal}:undefined);
     if(my!==searchToken) return;
     const src=d.sources||{}, part=(n,x)=>x?(x.ok?`${n}: ${x.count}`:`${n}: not available on this portal`):'';
-    S.sres.best=d.items.filter(x=>x.match!=='other'); S.sres.other=d.items.filter(x=>x.match==='other');
+    const items=d.items.filter(visibleVod);
+    S.sres.best=items.filter(x=>x.match!=='other'); S.sres.other=items.filter(x=>x.match==='other');
     S.sres.note=[part('Shows',src.series), part('Movies',src.movies)].filter(Boolean).join(' · ');
   }catch(e){
     if(my!==searchToken || (e && e.name==='AbortError')) return;
