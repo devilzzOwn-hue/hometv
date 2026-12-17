@@ -32,7 +32,7 @@ header{position:relative;z-index:5;display:flex;align-items:center;gap:1.4rem;pa
 #q:focus{border-color:var(--accent);outline:none;background-color:rgba(255,255,255,.14)}
 #q::placeholder{color:rgba(255,255,255,.5)}
 #sChips{display:flex;gap:.5rem;flex-wrap:wrap}
-#browseView.searching #tip{display:none}#browseView.searching .headrow{justify-content:flex-end;margin-top:-3.2rem}
+#tip{display:none!important}#browseView.searching .headrow{justify-content:flex-end;margin-top:-3.2rem}
 .sf{background:rgba(255,255,255,.08);border:0;color:var(--muted);font-weight:600;padding:.45rem 1.1rem;border-radius:2rem;cursor:pointer}
 .sf.on{background:rgba(255,255,255,.92);color:#0b0d12}
 .sf:focus{box-shadow:0 0 0 3px var(--accent);color:var(--text)}.sf.on:focus{color:#0b0d12}
@@ -64,7 +64,13 @@ main{position:relative;z-index:2;height:calc(100vh - 4.2rem)}
 .chip.q{background:var(--accent);border-color:var(--accent);color:#14100a}
 .chip.l{background:rgba(255,255,255,.14);border-color:transparent}
 .hDesc{font-size:.95rem;line-height:1.5;padding-bottom:.15em;color:#c9d0d9;margin:0 0 1rem;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;min-height:1.4em}
-#clock{display:none!important}   /* the Fire Stick shows the time already */
+#clock{display:none!important}
+/* Lite mode: flat cards, no shine, no shadows, no banner picture (auto on slower Fire Sticks) */
+html.lite .card .tile{box-shadow:none;transition:transform .12s}
+html.lite .card:focus .tile,html.lite .card.hov .tile{transform:scale(1.07)!important}
+html.lite .sheen{display:none!important}
+html.lite #heroArt{display:none}
+html.lite .card:focus .tile{outline:3px solid var(--accent);outline-offset:0}   /* the Fire Stick shows the time already */
 .hBtns{display:flex;gap:.7rem}
 .hbtn{border:0;border-radius:.6rem;padding:.65rem 1.4rem;font-weight:700;background:rgba(255,255,255,.16);cursor:pointer}
 .hbtn.pr{background:#fff;color:#0b0d12}
@@ -109,6 +115,9 @@ main{position:relative;z-index:2;height:calc(100vh - 4.2rem)}
 .poster .pb{z-index:2;left:.5rem;right:.5rem;bottom:.5rem;background:rgba(0,0,0,.45)}.poster .pb i{background:var(--accent)}
 .cwx{display:none;position:absolute;top:.4rem;right:.4rem;z-index:3;width:1.9rem;height:1.9rem;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:.95rem;line-height:1.9rem;text-align:center}
 @media (pointer:coarse){.cwx{display:block}.row.cw h3 small{display:none}}
+#perfPanel{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center}
+#perfPanel .box{background:#151922;border:1px solid rgba(255,255,255,.1);border-radius:1.2rem;padding:1.2rem 1.4rem;width:min(40rem,94vw);color:#f2f4f7}
+#perfPanel h2{margin:0 0 .6rem;font-size:1.15rem}#perfText{white-space:pre-wrap;font:500 .95rem/1.55 ui-monospace,Menlo,Consolas,monospace;color:#dfe5ee;margin:0 0 .8rem;max-height:60vh;overflow:auto}
 #cardSheet{position:fixed;inset:0;z-index:29;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
 #cardSheet .box{background:#151922;border:1px solid rgba(255,255,255,.1);border-radius:1.2rem;padding:1rem;width:min(26rem,92vw);box-shadow:0 30px 80px rgba(0,0,0,.6);color:#f2f4f7;display:flex;flex-direction:column;gap:.3rem}
 #cardSheet h2{margin:.2rem .6rem .5rem;font-size:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -368,6 +377,8 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
   <button class="mi focusable" id="miClear">🧹 Clear watch history<small></small></button>
   <button class="mi focusable" id="miHidden">🙈 Hidden categories<small id="miHiddenState"></small></button>
   <div class="mi-sep"></div>
+  <button class="mi focusable" id="miLite">⚡ Lite mode<small id="miLiteState"></small></button>
+  <button class="mi focusable" id="miPerf">📊 Speed report<small>timings on this device</small></button>
   <button class="mi focusable" id="miUpdate">⬆ Check for updates<small id="miUpdState"></small></button>
   <button class="mi focusable" id="miSetup">⚙ Settings<small>portal, subtitles, phones</small></button>
 </div></div>
@@ -377,6 +388,7 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
   <button class="mi focusable" id="csFav">★ Add to My List<small></small></button>
   <button class="mi focusable" id="csCancel">Cancel<small></small></button>
 </div></div>
+<div id="perfPanel" hidden><div class="box"><h2>Speed report</h2><pre id="perfText"></pre><button class="mi focusable" id="perfClose">Close<small></small></button></div></div>
 <div id="updBar" hidden><span id="updMsg"></span><button class="btn focusable" id="updGo">Update</button><button class="btn focusable" id="updLater">Later</button></div>
 <div id="themePanel" hidden><div class="box"><h2>Theme</h2><p>Pick a look. Your choice is remembered on this TV.</p><div class="themes" id="themeList"></div></div></div>
 <style id="themeStyle"></style>
@@ -396,13 +408,19 @@ const fmt = t => new Date(t*1000).toLocaleTimeString([], {hour:'numeric', minute
 const hueOf = s => { let h=0; for(const ch of String(s)) h=(h*31+ch.charCodeAt(0))>>>0; return h%360; };
 const PAGE = 120;
 
+/* ---------- speed report: a few cheap timings kept in memory ---------- */
+const PERF={t0:performance.now(), homeMs:0, api:{}, keys:[]};
 async function api(path, opts) {
+  const t0=performance.now();
   const r = await fetch(path, opts);
+  try{ const k=path.split('?')[0], ms=performance.now()-t0, a=PERF.api[k]||(PERF.api[k]={n:0,sum:0,max:0}); a.n++; a.sum+=ms; a.max=Math.max(a.max,ms); }catch(e){}
   let d; try { d = await r.json(); } catch (e) { throw new Error('Server error ' + r.status); }
   if (!r.ok || d.error) throw new Error(d.error || ('HTTP ' + r.status));
   return d;
 }
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('show'),2200); }
+/* pictures go through the Fire Stick, which shrinks them once and keeps them (see Thumbs.java) */
+const thumb=(u,w)=>u && /^https?:\/\//i.test(u) ? '/img?w='+w+'&u='+encodeURIComponent(u) : (u||'');
 window.logoFail = img => { const d=document.createElement('div'); d.className='ini'; d.textContent=ini(img.dataset.n||''); img.replaceWith(d); };
 
 /* ---------- title tags: "Hanuman Ansh (Hindi-Sony Liv) (4K)" -> title + Hindi / 4K / Sony Liv ---------- */
@@ -499,7 +517,7 @@ function histCard(h){
   const p=parseTitle(v.name), pct=h.dur>0?Math.max(3,Math.min(100,h.pos/h.dur*100)):0;
   const left=h.dur>0&&h.pos>0?Math.max(1,Math.round((h.dur-h.pos)/60)):0;
   const sub=[h.label, left&&pct<95?left+' min left':(pct>=95?'Watched':'')].filter(Boolean).join(' · ');
-  return `<button class="card poster focusable" data-hk="${esc(h.key)}" data-vk="${esc(vkey(v))}" style="--h:${hueOf(v.name)}"><div class="tile">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy" onerror="this.remove()">`:''}<div class="ph"${v.poster?' style="z-index:-1"':''}>${esc(p.title)}</div>${isVodFav(v)?'<span class="star">★</span>':''}<div class="pb on"><i style="width:${pct}%"></i></div><i class="sheen"></i></div><div class="cap"><b>${esc(p.title)}</b><small>${esc(sub)}</small></div></button>`;
+  return `<button class="card poster focusable" data-hk="${esc(h.key)}" data-vk="${esc(vkey(v))}" style="--h:${hueOf(v.name)}"><div class="tile">${v.poster?`<img src="${esc(thumb(v.poster,320))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`:''}<div class="ph"${v.poster?' style="z-index:-1"':''}>${esc(p.title)}</div>${isVodFav(v)?'<span class="star">★</span>':''}<div class="pb on"><i style="width:${pct}%"></i></div><i class="sheen"></i></div><div class="cap"><b>${esc(p.title)}</b><small>${esc(sub)}</small></div></button>`;
 }
 function resumeHist(h){
   if(!h) return;
@@ -524,7 +542,7 @@ function setAmbient(h, img){
 /* ---------- cards ---------- */
 function chanCard(c){
   const p=S.epg.get(c.id), now=nowProg(p);
-  const logo=c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" data-n="${esc(c.name)}" onerror="logoFail(this)">`:`<div class="ini">${esc(ini(c.name))}</div>`;
+  const logo=c.logo?`<img src="${esc(thumb(c.logo,240))}" alt="" loading="lazy" decoding="async" data-n="${esc(c.name)}" onerror="logoFail(this)">`:`<div class="ini">${esc(ini(c.name))}</div>`;
   const pct=now?Math.max(2,Math.min(100,(Date.now()/1000-now.start)/Math.max(1,now.end-now.start)*100)):0;
   return `<button class="card chan focusable" data-id="${esc(c.id)}" style="--h:${hueOf(c.name)}"><div class="tile"><div class="lg">${logo}</div><span class="badge-live">LIVE</span><div class="pb${now?' on':''}"><i style="width:${pct}%"></i></div>${isFav(c.id)?'<span class="star">★</span>':''}<i class="sheen"></i></div><div class="cap"><b>${esc(now?now.title:c.name)}</b><small>${esc(now?c.name:(c.number?'Channel '+c.number:''))}</small><div class="ex">${c.number?`<span>Ch ${c.number}</span>`:''}${now?`<span>· ${fmt(now.start)}–${fmt(now.end)}</span>`:''}${genreTitle(c)?`<span>· ${esc(genreTitle(c))}</span>`:''}</div></div></button>`;
 }
@@ -533,7 +551,7 @@ function vodCard(v){
   const p=parseTitle(v.name), series=v.is_series||(v.series&&v.series.length);
   const meta=[p.year||v.year, v.rating&&('★ '+v.rating), series&&'Series'].filter(Boolean).join(' · ');
   const tags=[...p.q.map(x=>`<span class="chip q">${esc(x)}</span>`), ...p.lang.filter(x=>!/^(hindi|english|eng|hin)$/i.test(x)).slice(0,1).map(x=>`<span class="chip">${esc(x)}</span>`)].join('');
-  return `<button class="card poster focusable" data-vk="${esc(vkey(v))}" style="--h:${hueOf(v.name)}"><div class="tile">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy" onerror="this.remove()">`:''}<div class="ph"${v.poster?' style="z-index:-1"':''}>${esc(p.title)}</div><div class="tags">${tags}</div>${isVodFav(v)?'<span class="star">★</span>':''}<i class="sheen"></i></div><div class="cap"><b>${esc(p.title)}</b><small>${esc(meta)}</small><div class="ex">${chipsHTML(p)}${v.desc?`<span class="d">${esc(String(v.desc).slice(0,180))}</span>`:''}</div></div></button>`;
+  return `<button class="card poster focusable" data-vk="${esc(vkey(v))}" style="--h:${hueOf(v.name)}"><div class="tile">${v.poster?`<img src="${esc(thumb(v.poster,320))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`:''}<div class="ph"${v.poster?' style="z-index:-1"':''}>${esc(p.title)}</div><div class="tags">${tags}</div>${isVodFav(v)?'<span class="star">★</span>':''}<i class="sheen"></i></div><div class="cap"><b>${esc(p.title)}</b><small>${esc(meta)}</small><div class="ex">${chipsHTML(p)}${v.desc?`<span class="d">${esc(String(v.desc).slice(0,180))}</span>`:''}</div></div></button>`;
 }
 function refreshChanCard(id){
   const c=S.byId.get(id); if(!c) return;
@@ -577,6 +595,7 @@ function heroArt(url, isLogo){
   artFlip=!artFlip;
   const a=artFlip?$('#art1'):$('#art2'), b=artFlip?$('#art2'):$('#art1');
   a.classList.toggle('logo', !!isLogo);
+  if(url) url=thumb(url, isLogo?360:800);
   a.style.backgroundImage=url?`url("${url.replace(/"/g,'%22')}")`:'none';
   a.classList.add('on'); b.classList.remove('on');
 }
@@ -725,11 +744,28 @@ function planRow(x){
   if(!d || d.loading) return `<div class="row" data-rk="${esc(x.module+':'+x.id)}"><h3>${esc(prettyCat(x.title))}<small>loading…</small></h3><div class="strip" style="height:17rem"></div></div>`;
   return rowHTML(x.title, d.items, 'vod', d.total?`${d.total} titles`:'');
 }
+/* rows draw their first 8 cards; the rest are added as you move (or swipe) towards the end */
+const FIRST_CARDS=8, rowRest=new Map(); let rowSeq=0;
 function rowHTML(title, items, kind, sub){
   if(!items.length) return '';
-  return `<div class="row"><h3>${esc(prettyCat(title))}</h3><div class="strip">${items.map(x=>kind==='chan'?chanCard(x):vodCard(x)).join('')}</div></div>`;
+  const id='r'+(++rowSeq), first=items.slice(0,FIRST_CARDS), rest=items.slice(FIRST_CARDS);
+  if(rest.length) rowRest.set(id,{kind, rest});
+  return `<div class="row"><h3>${esc(prettyCat(title))}</h3><div class="strip" data-rid="${id}">${first.map(x=>kind==='chan'?chanCard(x):vodCard(x)).join('')}</div></div>`;
 }
+function moreCards(strip){
+  const id=strip && strip.dataset.rid, m=id && rowRest.get(id); if(!m || !m.rest.length) return;
+  const next=m.rest.splice(0,8);
+  strip.insertAdjacentHTML('beforeend', next.map(x=>m.kind==='chan'?chanCard(x):vodCard(x)).join(''));
+  if(!m.rest.length) rowRest.delete(id);
+}
+function nearEnd(card){
+  const strip=card.closest('.strip'); if(!strip || !strip.dataset.rid || !rowRest.has(strip.dataset.rid)) return;
+  const cards=strip.querySelectorAll('.card'); if([...cards].indexOf(card)>=cards.length-3) moreCards(strip);
+}
+document.addEventListener('scroll',e=>{ const t=e.target; if(t && t.classList && t.classList.contains('strip') && t.dataset.rid && t.scrollLeft+t.clientWidth>t.scrollWidth-400) moreCards(t); }, true);
 async function renderHome(){
+  rowRest.clear();
+  if(!PERF.homeMs) requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(!PERF.homeMs && document.querySelector('#rowList .card')) PERF.homeMs=performance.now()-PERF.t0; }));
   if(!S.live) return;
   if(!S.homePlan) buildHomePlan();
   const P=S.homePlan;
@@ -1533,7 +1569,7 @@ $('#nextBtn').onclick=()=>zap(1);
 $('#favBtn').onclick=()=>{ if(!S.cur) return; if(S.cur.kind==='live') toggleFav(S.cur.ch.id); else toggleVodFav(S.cur.v); renderOSD(); if(S.cur.kind==='live') loadEPG(S.cur.ch); };
 
 /* ---------- remote-control navigation ---------- */
-function focusables(scope){ if(!scope && !$('#pinPanel').hidden) scope=$('#pinPanel'); if(!scope && !$('#themePanel').hidden) scope=$('#themePanel'); if(!scope && !$('#menuPanel').hidden) scope=$('#menuPanel'); if(!scope && !$('#cardSheet').hidden) scope=$('#cardSheet'); if(!scope && !$('#updBar').hidden && document.activeElement && document.activeElement.closest && document.activeElement.closest('#updBar')) scope=$('#updBar'); return [...(scope||document).querySelectorAll(scope&&scope.id==='osd'?'.pbtn':'.focusable')].filter(e=>e.offsetParent!==null && !e.closest('[hidden]') && !e.hidden); }
+function focusables(scope){ if(!scope && !$('#pinPanel').hidden) scope=$('#pinPanel'); if(!scope && !$('#themePanel').hidden) scope=$('#themePanel'); if(!scope && !$('#menuPanel').hidden) scope=$('#menuPanel'); if(!scope && !$('#cardSheet').hidden) scope=$('#cardSheet'); if(!scope && !$('#perfPanel').hidden) scope=$('#perfPanel'); if(!scope && !$('#updBar').hidden && document.activeElement && document.activeElement.closest && document.activeElement.closest('#updBar')) scope=$('#updBar'); return [...(scope||document).querySelectorAll(scope&&scope.id==='osd'?'.pbtn':'.focusable')].filter(e=>e.offsetParent!==null && !e.closest('[hidden]') && !e.hidden); }
 /* Home rows below the screen aren't laid out (to keep things fast), so up/down between rows goes row by row */
 function moveRow(a, dir){
   const row=a.closest('.row'); let t=dir==='up'?row.previousElementSibling:row.nextElementSibling;
@@ -1620,6 +1656,7 @@ function hometvBack(){
   if(!$('#player').hidden){ closePlayer(); return true; }
   if(!$('#menuPanel').hidden){ closeMenu(); return true; }
   if(!$('#cardSheet').hidden){ closeCardSheet(); return true; }
+  if(!$('#perfPanel').hidden){ $('#perfClose').click(); return true; }
   if(document.activeElement===$('#q')){ goView('home'); return true; }
   if(S.sub){ S.sub.back(); return true; }
   if(S.view==='search'){ $('#q').focus(); try{ $('#q').select(); }catch(er){} return true; }
@@ -1723,9 +1760,27 @@ document.addEventListener('keyup',e=>{
 document.addEventListener('contextmenu',e=>{ const c=e.target.closest && e.target.closest('.card'); if(c && favCard(c)) e.preventDefault(); });
 
 /* focus drives the banner and the ambient colour */
+document.addEventListener('keydown',e=>{ if(!DIRS[e.key] && e.key!=='Enter') return; const t=performance.now();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{ PERF.keys.push(performance.now()-t); if(PERF.keys.length>60) PERF.keys.shift(); })); }, true);
+function perfReport(){
+  const ms=x=>Math.round(x)+' ms', k=[...PERF.keys].sort((a,b)=>a-b), med=k.length?k[Math.floor(k.length/2)]:0, p90=k.length?k[Math.floor(k.length*.9)]:0;
+  const img=performance.getEntriesByType('resource').filter(r=>r.name.includes('/img?'));
+  const imgAvg=img.length?img.reduce((a,r)=>a+r.duration,0)/img.length:0;
+  const api=Object.entries(PERF.api).sort((a,b)=>b[1].sum-a[1].sum).slice(0,7).map(([p,a])=>`  ${p.padEnd(22)} ${String(a.n).padStart(3)}×  avg ${ms(a.sum/a.n)}  max ${ms(a.max)}`).join('\n');
+  return [
+    `Home on screen after: ${PERF.homeMs?ms(PERF.homeMs):'not yet'}`,
+    `Remote presses (last ${k.length}): typical ${ms(med)}, slowest 10% ${ms(p90)}`,
+    `Pictures: ${img.length} loaded, avg ${ms(imgAvg)}`,
+    `Cards on screen now: ${document.querySelectorAll('.card').length}`,
+    `Device: ${navigator.hardwareConcurrency||'?'} cores, ${navigator.deviceMemory||'?'} GB memory, ${screen.width}×${screen.height}`,
+    `Lite mode: ${document.documentElement.classList.contains('lite')?'on':'off'} · Built-in player: ${useNative()?'on':'off'}`,
+    `Slowest server calls:\n${api||'  none yet'}`,
+    `App: ${(S.upd&&S.upd.current_name)||''} · ${navigator.userAgent.match(/Chrome\/[\d.]+/)||''}`
+  ].join('\n');
+}
 document.addEventListener('focusin',e=>{
   const c=e.target.closest && e.target.closest('.card'); if(!c) return;
-  if(c.closest('#rows')) setHero(c);
+  if(c.closest('#rows')){ setHero(c); nearEnd(c); }
   else if(c.dataset.id){ const ch=S.byId.get(c.dataset.id); if(ch){ setAmbient(hueOf(ch.name), null); wantEPG(ch.id); } }
   else if(c.dataset.vk){ const v=S.vodById.get(c.dataset.vk); if(v) setAmbient(hueOf(v.name), v.poster||null); }
 });
@@ -1782,6 +1837,7 @@ function menuLabels(){
   $('#miThemeName').textContent=(THEME_META[getTheme()]||[''])[0];
   $('#miLockState').textContent=!S.parental.pin_set?'set a PIN in Settings':S.parental.locked?'On · press to unlock':'Unlocked · press to lock';
   $('#miHistState').textContent=S.hist.enabled?'On':'Off';
+  const ls=liteSetting(); $('#miLiteState').textContent=ls==='auto'?'Automatic ('+(document.documentElement.classList.contains('lite')?'on':'off')+' on this device)':ls==='on'?'On':'Off';
   const nh=S.prefs.hidden_cats.length; $('#miHiddenState').textContent=nh?nh+' hidden · press to show all':'none · hold OK on a category to hide it';
   $('#miUpdState').textContent=S.upd&&S.upd.available?'new version ready':(S.upd&&S.upd.current_name?'version '+S.upd.current_name:'');
   $('#miUpdate').classList.toggle('hot', !!(S.upd&&S.upd.available));
@@ -1797,6 +1853,15 @@ $('#miHist').onclick=async()=>{ await histPost({action:'enable', on:!S.hist.enab
 $('#miClear').onclick=async()=>{ await histPost({action:'clear'}); toast('Watch history cleared'); if(S.view==='home') renderHome(); closeMenu(); };
 $('#miUpdate').onclick=async()=>{ $('#miUpdState').textContent='checking…'; await checkUpdate(true); menuLabels(); if(S.upd && S.upd.available){ closeMenu(); showUpdBar(); $('#updGo').focus(); } else toast(S.upd&&S.upd.error?S.upd.error:'You have the latest version'+(S.upd&&S.upd.current_name?' ('+S.upd.current_name+')':'')); };
 $('#miSetup').onclick=()=>{ location.href='/setup'; };
+function liteSetting(){ try{ return localStorage.getItem('hometv.lite')||'auto'; }catch(e){ return 'auto'; } }
+function applyLite(){
+  const s=liteSetting(), slow=(navigator.deviceMemory&&navigator.deviceMemory<=1) || (navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=2);
+  document.documentElement.classList.toggle('lite', s==='on' || (s==='auto' && !!slow));
+}
+applyLite();
+$('#miLite').onclick=()=>{ const n={auto:'on', on:'off', off:'auto'}[liteSetting()]; try{ localStorage.setItem('hometv.lite', n); }catch(e){} applyLite(); menuLabels(); toast('Lite mode: '+(n==='auto'?'automatic':n)); };
+$('#miPerf').onclick=()=>{ $('#menuPanel').hidden=true; $('#perfText').textContent=perfReport(); $('#perfPanel').hidden=false; $('#perfClose').focus(); };
+$('#perfClose').onclick=()=>{ $('#perfPanel').hidden=true; $('#setBtn').focus(); };
 $('#miHidden').onclick=()=>{
   const n=S.prefs.hidden_cats.length; if(!n){ toast('Hold OK on a category in Live TV or Movies & Shows to hide it'); return; }
   S.prefs.hidden_cats=[]; savePrefs(); S.homePlan=null;

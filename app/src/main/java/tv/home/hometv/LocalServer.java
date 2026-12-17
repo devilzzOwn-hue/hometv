@@ -51,6 +51,7 @@ public class LocalServer {
     private final History history;
     private final OpenSubs subs;
     private final Updater updater;
+    private final Thumbs thumbs;
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private final AtomicInteger streamGen = new AtomicInteger();
     private final Object prefsLock = new Object();
@@ -78,6 +79,7 @@ public class LocalServer {
         this.history = new History(this.ctx.getFilesDir());
         this.subs = new OpenSubs(cfg, this.ctx.getCacheDir());
         this.updater = new Updater(this.ctx);
+        this.thumbs = new Thumbs(this.ctx.getCacheDir());
     }
 
     /** Starts listening; returns once the socket is bound (or after 3 s). */
@@ -323,6 +325,21 @@ public class LocalServer {
                 return;
             }
             if (p.equals("/sub")) { subtitle(str(r.q.get("u")), out); return; }
+            if (p.equals("/img")) {       // small, cached copy of a poster or logo
+                String u = str(r.q.get("u"));
+                int w = 320;
+                try { w = Integer.parseInt(str(r.q.get("w"))); } catch (NumberFormatException ignored) { }
+                byte[] b = thumbs.get(u, w);
+                if (b == null) {
+                    if (!u.matches("(?i)https?://.+")) { error(out, 404, "Not found"); return; }
+                    out.write(("HTTP/1.1 302 Found\r\nLocation: " + u.replaceAll("[\\r\\n]", "") + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes("ISO-8859-1"));
+                    return;
+                }
+                out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: " + b.length
+                        + "\r\nCache-Control: max-age=2592000\r\nConnection: close\r\n\r\n").getBytes("ISO-8859-1"));
+                out.write(b);
+                return;
+            }
             if (p.equals("/proxy")) { proxy(str(r.q.get("u")), r.headers.get("range"), out); return; }
             error(out, 404, "Not found");
         } catch (Portal.PortalException e) {
