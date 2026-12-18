@@ -532,9 +532,18 @@ public class LocalServer {
             return;
         }
         HttpURLConnection c = null;
+        boolean ranged = range != null;
+        if (ranged) {
+            // A jump (forward / back) asks for the same video from a new spot. Close the previous download
+            // first: most IPTV accounts allow only one connection, and the old one would block the new one.
+            HttpURLConnection prev = currentRanged;
+            if (prev != null) { try { prev.disconnect(); } catch (Exception ignored) { } }
+            rangedGen.incrementAndGet();
+        }
+        int myRangedGen = rangedGen.get();
         try {
             int code = 0;
-            for (int hop = 0; hop < 6; hop++) {
+            for (int hop = 0, tries = 0; hop < 6; hop++) {
                 c = (HttpURLConnection) url.openConnection();
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(15000);
@@ -543,6 +552,15 @@ public class LocalServer {
                 c.setRequestProperty("Accept", "*/*");
                 if (range != null) c.setRequestProperty("Range", range);
                 code = c.getResponseCode();
+                // the provider may take a moment to notice the old connection closed: wait and try again
+                if (ranged && code >= 400 && code != 404 && code != 416 && tries < 3 && rangedGen.get() == myRangedGen) {
+                    c.disconnect();
+                    tries++;
+                    try { Thread.sleep(500L * tries); } catch (InterruptedException ignored) { }
+                    if (rangedGen.get() != myRangedGen) return;     // an even newer jump came in
+                    hop--;
+                    continue;
+                }
                 if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
                     url = new URL(url, c.getHeaderField("Location"));
                     portal.hosts.add(url.getAuthority());
@@ -566,6 +584,7 @@ public class LocalServer {
             }
             head.append("Access-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
             out.write(head.toString().getBytes("ISO-8859-1"));
+            if (ranged) currentRanged = c;
             int myGen = -1;
             if (cfg.singleStream() && c.getHeaderField("Content-Length") == null) {
                 myGen = streamGen.incrementAndGet(); // a new live stream stops the previous one
@@ -574,6 +593,7 @@ public class LocalServer {
             int n;
             while ((n = in.read(buf)) > 0) {
                 if (myGen != -1 && streamGen.get() != myGen) break;
+                if (ranged && rangedGen.get() != myRangedGen) break;        // a newer jump took over
                 out.write(buf, 0, n);
                 out.flush();
             }
@@ -582,8 +602,11 @@ public class LocalServer {
             Log.d(TAG, "stream ended: " + e.getMessage());
         } finally {
             if (c != null) c.disconnect();
+            if (ranged && currentRanged == c) currentRanged = null;
         }
     }
+    private volatile HttpURLConnection currentRanged;
+    private final java.util.concurrent.atomic.AtomicInteger rangedGen = new java.util.concurrent.atomic.AtomicInteger();
 
     /** Fetches a subtitle file and serves it as WebVTT (SRT is converted). */
     private void subtitle(String target, OutputStream out) throws IOException {

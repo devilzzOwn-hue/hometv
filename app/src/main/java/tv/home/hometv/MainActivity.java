@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
         try {
             nativePlayer = new NativePlayer(this, web, surface);
             web.addJavascriptInterface(nativePlayer, "HomeTVNative");
+            web.addJavascriptInterface(new AppBridge(), "HomeTVApp");
         } catch (Throwable t) {
             nativePlayer = null;          // the page falls back to its own player
         }
@@ -129,6 +130,22 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+    }
+
+    @Override
+    /** "Quit Home TV" in the menu: stop the video, phone watching and the app itself. */
+    public class AppBridge {
+        @android.webkit.JavascriptInterface
+        public void quit() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try { if (nativePlayer != null) nativePlayer.release(); } catch (Throwable ignored) { }
+                try { stopService(new android.content.Intent(MainActivity.this, ServerService.class)); } catch (Throwable ignored) { }
+                if (android.os.Build.VERSION.SDK_INT >= 21) finishAndRemoveTask(); else finish();
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() { @Override public void run() {
+                    android.os.Process.killProcess(android.os.Process.myPid());
+                } }, 400);
+            } });
+        }
     }
 
     @Override

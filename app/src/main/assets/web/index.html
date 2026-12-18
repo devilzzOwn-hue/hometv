@@ -381,6 +381,7 @@ video::cue{background:rgba(0,0,0,.65);color:#fff;font-size:2.2rem;line-height:1.
   <button class="mi focusable" id="miPerf">📊 Speed report<small>timings on this device</small></button>
   <button class="mi focusable" id="miUpdate">⬆ Check for updates<small id="miUpdState"></small></button>
   <button class="mi focusable" id="miSetup">⚙ Settings<small>portal, subtitles, phones</small></button>
+  <button class="mi focusable" id="miQuit" hidden>⏻ Quit Home TV<small>closes the app completely</small></button>
 </div></div>
 <div id="cardSheet" hidden><div class="box">
   <h2 id="csTitle"></h2>
@@ -1326,6 +1327,7 @@ function closePlayer(){
   const f=S.returnFocus; if(f && document.body.contains(f)) f.focus(); else focusFirst(S.view==='home'?'#rows .card':'#grid .card');
 }
 function stopVideo(){
+  cancelSeek(); clearTimeout(stuckT);
   stopNative();
   if(mp){ try{ mp.destroy(); }catch(e){} mp=null; }
   if(hls){ try{ hls.destroy(); }catch(e){} hls=null; }
@@ -1336,6 +1338,7 @@ function stopVideo(){
 function failMsg(m){ $('#player').classList.remove('loading'); $('#osd-msg').textContent=m||"This stream won't play right now. Try again, or pick another channel."; showOSD(true); }
 async function startStream(kind, params){
   const my=++playToken;
+  S.lastStream=[kind, params];
   stopVideo(); $('#osd-msg').textContent=''; $('#player').classList.add('loading');
   let info;
   try{ info=await api('/api/play?'+new URLSearchParams({kind,...params})); }
@@ -1457,23 +1460,51 @@ $('#syncP').onclick=()=>nudgeSubs(0.5);
 const fmtDur=t=>{ if(!isFinite(t)||t<0) t=0; t=Math.floor(t); const h=Math.floor(t/3600), m=Math.floor(t%3600/60), sec=t%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(sec).padStart(2,'0'); };
 function updVod(){
   if($('#player').hidden || !S.cur || S.cur.kind!=='vod') return;
-  const d=V.duration, t=V.currentTime;
+  const d=V.duration, t=seekTo!=null?seekTo:V.currentTime;
   $('#vtime').textContent=fmtDur(t); $('#vdur').textContent=isFinite(d)?fmtDur(d):'--:--';
   $('#vprog').style.width=(isFinite(d)&&d>0?Math.min(100,t/d*100):0)+'%';
   const paused=V.paused;
   $('#vstate').textContent=paused?'⏸':'▶';
   $('#ppBtn').textContent=paused?'▶ Play':'⏸ Pause';
   if(!paused) histProgress(false);
-  if(isFinite(d) && d>0 && t>=d-0.6 && (paused || (nat.on && nat.st.ended)) && !S.cur.ended) onEnded();
+  if(seekTo==null && isFinite(d) && d>0 && t>=d-0.6 && (paused || (nat.on && nat.st.ended)) && !S.cur.ended) onEnded();
 }
 setInterval(updVod,500);
-function seek(sec){ const d=V.duration; if(isFinite(d)){ V.currentTime=Math.max(0,Math.min(d-1,V.currentTime+sec)); updVod(); } }
+/* Several quick ⏪/⏩ presses are added up and sent as ONE jump after a short pause.
+   Each jump makes the player re-open the video, and many in a row is what used to get videos stuck. */
+let seekT=null, seekTo=null;
+function seekAbs(t){
+  const d=V.duration; if(!isFinite(d)) return;
+  seekTo=Math.max(0,Math.min(d-1,t));
+  clearTimeout(seekT);
+  seekT=setTimeout(()=>{ const x=seekTo; seekTo=null; if(x!=null && S.cur && S.cur.kind==='vod'){ V.currentTime=x; nat.at=0; } updVod(); }, 550);
+  updVod();
+}
+function seek(sec){ if(!isFinite(V.duration)) return; seekAbs((seekTo!=null?seekTo:V.currentTime)+sec); }
+function cancelSeek(){ clearTimeout(seekT); seekT=null; seekTo=null; }
 video.addEventListener('pause',()=>{ if(S.cur && S.cur.kind==='vod'){ updVod(); showOSD(true); histProgress(true); } });
 video.addEventListener('ended',()=>onEnded());
 $('#soBtn').onclick=()=>{ V.currentTime=0; $('#soBtn').hidden=true; updVod(); showOSD(); };
 video.addEventListener('play',()=>{ updVod(); showOSD(); });
-video.addEventListener('playing',()=>{ $('#player').classList.remove('loading'); $('#osd-msg').textContent=''; });
-video.addEventListener('waiting',()=>$('#player').classList.add('loading'));
+/* Stuck-video guard: if a movie or episode stays on the loading spinner for 15 s, quietly re-open it
+   (with a fresh link from the provider) at the same spot. At most twice a minute. */
+let stuckT=null;
+function stuckWatch(on){
+  clearTimeout(stuckT); stuckT=null;
+  if(!on || !S.cur || S.cur.kind!=='vod') return;
+  const c=S.cur, my=playToken;
+  stuckT=setTimeout(()=>{
+    if(S.cur!==c || my!==playToken || $('#player').hidden || !$('#player').classList.contains('loading') || !S.lastStream) return;
+    const now=Date.now(); c.restarts=(c.restarts||[]).filter(t=>now-t<60000);
+    if(c.restarts.length>=2){ failMsg('This video keeps getting stuck here. Try a little further on, or pick another title.'); return; }
+    c.restarts.push(now);
+    const at=seekTo!=null?seekTo:V.currentTime; if(at>3) c.resumeAt=at;
+    toast('Reloading the video…');
+    startStream(...S.lastStream);
+  }, 15000);
+}
+video.addEventListener('playing',()=>{ $('#player').classList.remove('loading'); $('#osd-msg').textContent=''; stuckWatch(false); });
+video.addEventListener('waiting',()=>{ $('#player').classList.add('loading'); stuckWatch(true); });
 video.addEventListener('error',()=>{ if(!nat.on && !mp && !hls && video.getAttribute('src')) failMsg(); });
 
 function playLive(c, list){
@@ -1544,7 +1575,7 @@ $('#ppBtn').onclick=()=>{ if(S.needTap){ S.needTap=false; } V.paused?V.play():V.
   const bar=document.querySelector('.vbar .prog');
   const at=e=>{ const r=bar.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX); return Math.max(0,Math.min(1,(x-r.left)/r.width)); };
   let drag=false;
-  const go=e=>{ const d=V.duration; if(!isFinite(d)) return; V.currentTime=at(e)*d; updVod(); showOSD(); };
+  const go=e=>{ const d=V.duration; if(!isFinite(d)) return; seekAbs(at(e)*d); showOSD(); };
   bar.addEventListener('pointerdown',e=>{ drag=true; go(e); try{ bar.setPointerCapture(e.pointerId); }catch(er){} e.stopPropagation(); });
   bar.addEventListener('pointermove',e=>{ if(drag) go(e); });
   bar.addEventListener('pointerup',()=>{ drag=false; });
@@ -1853,6 +1884,9 @@ $('#miHist').onclick=async()=>{ await histPost({action:'enable', on:!S.hist.enab
 $('#miClear').onclick=async()=>{ await histPost({action:'clear'}); toast('Watch history cleared'); if(S.view==='home') renderHome(); closeMenu(); };
 $('#miUpdate').onclick=async()=>{ $('#miUpdState').textContent='checking…'; await checkUpdate(true); menuLabels(); if(S.upd && S.upd.available){ closeMenu(); showUpdBar(); $('#updGo').focus(); } else toast(S.upd&&S.upd.error?S.upd.error:'You have the latest version'+(S.upd&&S.upd.current_name?' ('+S.upd.current_name+')':'')); };
 $('#miSetup').onclick=()=>{ location.href='/setup'; };
+/* Quit: stops video, phone watching and the app itself (only inside the Fire Stick app) */
+$('#miQuit').hidden=!window.HomeTVApp;
+$('#miQuit').onclick=()=>{ try{ closePlayer(); }catch(e){} toast('Closing Home TV…'); setTimeout(()=>{ try{ window.HomeTVApp.quit(); }catch(e){} }, 300); };
 function liteSetting(){ try{ return localStorage.getItem('hometv.lite')||'auto'; }catch(e){ return 'auto'; } }
 function applyLite(){
   const s=liteSetting(), slow=(navigator.deviceMemory&&navigator.deviceMemory<=1) || (navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=2);
