@@ -132,7 +132,6 @@ public class MainActivity extends Activity {
         if (web != null) web.onResume();
     }
 
-    @Override
     /** "Quit Home TV" in the menu: stop the video, phone watching and the app itself. */
     public class AppBridge {
         @android.webkit.JavascriptInterface
